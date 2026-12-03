@@ -39,14 +39,14 @@ harness's colour card, 4.9 s into the harness's music at the defaults (`--frames
 
 ## Download
 
-**[v0.1.1](https://github.com/stoatworks-labs/marbling/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.2](https://github.com/stoatworks-labs/marbling/releases/tag/v0.1.2)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`marbling-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/marbling/releases/download/v0.1.1/marbling-0.1.1-macos-universal.dmg) | 592 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`marbling-0.1.2-macos-universal.dmg`](https://github.com/stoatworks-labs/marbling/releases/download/v0.1.2/marbling-0.1.2-macos-universal.dmg) | 592 KB |
 | Universal (Apple Silicon + Intel) · .zip archive | [`marbling-macos-universal.zip`](https://github.com/stoatworks-labs/marbling/releases/latest/download/marbling-macos-universal.zip) | 525 KB |
 
 </details>
@@ -56,8 +56,8 @@ harness's colour card, 4.9 s into the harness's music at the defaults (`--frames
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`marbling-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/marbling/releases/download/v0.1.1/marbling-0.1.1-windows-x86_64-setup.exe) | 362 KB |
-| x64 · .zip archive | [`marbling-windows-x86_64.zip`](https://github.com/stoatworks-labs/marbling/releases/latest/download/marbling-windows-x86_64.zip) | 249 KB |
+| x64 · .exe installer | [`marbling-0.1.2-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/marbling/releases/download/v0.1.2/marbling-0.1.2-windows-x86_64-setup.exe) | 361 KB |
+| x64 · .zip archive | [`marbling-windows-x86_64.zip`](https://github.com/stoatworks-labs/marbling/releases/latest/download/marbling-windows-x86_64.zip) | 248 KB |
 
 </details>
 
@@ -145,7 +145,9 @@ bit.
 
 ## Status
 
-**v0.1.1, 19 November 2026, and early days.** v0.1.1 makes the lowest onset band, 40–160 Hz,
+**v0.1.2, 3 December 2026, and early days.** v0.1.2 sends the controls in the user guide's
+order, so Arena shows each group as one section: v0.1.1 split Marbling into three and Trigger
+into two. Names and groups are unchanged, so v0.1.1's saved settings carry over. v0.1.1 makes the lowest onset band, 40–160 Hz,
 fire on Resolume's FFT: in v0.1.0 it never did, and kicks triggered through the 160–640 Hz band
 alone (below). The rest is v0.1.0's, of 18 November. It has been loaded into Resolume Arena 7.29.0
 on a Mac and 7.27.1 on Windows, over a test card only (below). It hasn't been through a show,
