@@ -443,13 +443,34 @@ int runModel( const Perturb& perturb )
 
 int runNames( const Perturb& perturb )
 {
-	std::printf( "\n=== names: every parameter unique (as Arena addresses them, too), within FFGL's 16 characters, the About block last\n" );
+	std::printf( "\n=== names: every parameter unique (as Arena addresses them, too), within FFGL's 16 characters, each group's controls together, the About block last\n" );
 	MarblingPlugin plugin;
-	std::vector< std::string > names;
+	std::vector< std::string > names, groups;
 	for( unsigned int i = 0; i < plugin.GetNumParams(); ++i )
+	{
 		names.push_back( plugin.GetParamName( i ) ? plugin.GetParamName( i ) : "" );
+		groups.push_back( plugin.GetParamGroup( i ) );
+	}
 	if( perturb.model == 2 )
 		names.push_back( "Seventeen Chars!!" );
+	if( perturb.model == 4 )// v0.1.1's layout: the FFT buffer after Comb, its Trigger group shown twice
+		std::rotate( groups.begin() + PT_AUDIO, groups.begin() + PT_AUDIO + 1, groups.begin() + PT_ABOUT_TEXT );
+	// Arena starts a new section each time the group changes from one control to the next,
+	// so a group whose controls are not adjacent shows twice.
+	std::set< std::string > closed;
+	std::string split;
+	for( size_t i = 0; i < groups.size(); ++i )
+	{
+		if( i > 0 && groups[ i ] == groups[ i - 1 ] )
+			continue;
+		if( i > 0 )
+			closed.insert( groups[ i - 1 ] );
+		if( closed.count( groups[ i ] ) > 0 )
+		{
+			std::printf( "    group %s comes back at %s\n", groups[ i ].c_str(), names[ i ].c_str() );
+			split += ( split.empty() ? "" : ", " ) + groups[ i ];
+		}
+	}
 	std::map< std::string, int > seen, address;
 	int longNames = 0, dupes = 0, clashes = 0, slashes = 0;
 	for( const std::string& name : names )
@@ -465,9 +486,9 @@ int runNames( const Perturb& perturb )
 	}
 	const unsigned int aboutFirst = plugin.GetNumParams() - stoatworks::about::kParamCount;
 	const bool aboutLast          = std::string( plugin.GetParamName( aboutFirst ) ) == "About";
-	Check( longNames == 0 && dupes == 0 && clashes == 0 && slashes == 0 && aboutLast,
-	       fmt( "%zu parameters: %d too long, %d duplicated, %d clashing addresses, %d with a '/'; the About block last: %s", names.size(), longNames,
-	            dupes, clashes, slashes, aboutLast ? "yes" : "NO" ) );
+	Check( longNames == 0 && dupes == 0 && clashes == 0 && slashes == 0 && split.empty() && aboutLast,
+	       fmt( "%zu parameters: %d too long, %d duplicated, %d clashing addresses, %d with a '/'; groups split: %s; the About block last: %s", names.size(),
+	            longNames, dupes, clashes, slashes, split.empty() ? "none" : split.c_str(), aboutLast ? "yes" : "NO" ) );
 	return Verdict();
 }
 

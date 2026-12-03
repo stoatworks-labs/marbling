@@ -53,19 +53,21 @@ ControlInfo event( unsigned int id, const char* name, const char* group )
 //---------------------------------------------------------------------------
 const ControlInfo kTable[] = {
 	option( PT_PATTERN, "Pattern", "Marbling", static_cast< float >( Pattern::Nonpareil ), kPatternNames, static_cast< int >( Pattern::Count ) ),
+	event( PT_PAPER, "Paper", "Marbling" ),
+	{ PT_AUTO_PAPER, "Auto Paper", "Marbling", Kind::Bool, 1.0f, nullptr, 0 },
+	standard( PT_MIX, "Mix", "Marbling", 1.0f ),
+
 	option( PT_TRIGGER_ON, "Trigger On", "Trigger", static_cast< float >( TriggerOn::Onsets ), kTriggerNames, static_cast< int >( TriggerOn::Count ) ),
 	{ PT_INPUT, "Audio Input", "Trigger", Kind::Devices, 0.0f, nullptr, 0 },
 	event( PT_TRIGGER, "Trigger", "Trigger" ),
-	event( PT_PAPER, "Paper", "Marbling" ),
-	{ PT_AUTO_PAPER, "Auto Paper", "Marbling", Kind::Bool, 1.0f, nullptr, 0 },
+	{ PT_AUDIO, "Audio", "Trigger", Kind::Buffer, 0.0f, nullptr, 0 },
 
 	standard( PT_DROP_SIZE, "Drop Size", "Drops", ParamFromDropRadius( 0.08 ) ),
 	standard( PT_DROP_RATE, "Drop Rate", "Drops", ParamFromDropRate( 3 ) ),
+
 	standard( PT_SPACING, "Tine Spacing", "Comb", ParamFromSpacing( 0.03 ) ),
 	standard( PT_DEPTH, "Depth", "Comb", ParamFromDepth( 0.15 ) ),
 	standard( PT_SPEED, "Speed", "Comb", ParamFromStrokeSeconds( 0.6 ) ),
-	standard( PT_MIX, "Mix", "Marbling", 1.0f ),
-	{ PT_AUDIO, "Audio", "Trigger", Kind::Buffer, 0.0f, nullptr, 0 },
 };
 static_assert( sizeof( kTable ) / sizeof( kTable[ 0 ] ) == PT_ABOUT_TEXT, "every control needs a row in the table" );
 } // namespace

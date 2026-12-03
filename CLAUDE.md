@@ -62,7 +62,7 @@ bath's sequence or bake choice (`Bath::Trigger`, `Bath::BakeCount`), the event t
     the software renderer), `--coreaudio` (an interposer counts audio calls in a child),
     `--glstate`, `--robust`.
   - **No GL**: `--model`, `--names`, `--cues` (also under `--offline`).
-- The checks can fail: `./build/matest --negative` (23 wrong models), `tools/mutate.sh`
+- The checks can fail: `./build/matest --negative` (24 wrong models), `tools/mutate.sh`
   (27 one-character mutants, arm64, 320x180, perl alarm at 300 s; its own tree, never a shared
   one; `tools/mutate.sh TEXT` runs only those whose description contains TEXT).
 - No dead controls: `python3 tools/sweep.py --build build` (`--bare` drops the contexts).

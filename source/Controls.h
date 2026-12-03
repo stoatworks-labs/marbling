@@ -23,20 +23,25 @@ namespace marbling
 {
 enum ParamId : unsigned int
 {
+	// Each group's controls together, in the guide's order: Arena starts a new section
+	// whenever the group changes from one control to the next (v0.1.1 showed Marbling and
+	// Trigger twice each).
 	PT_PATTERN = 0,
+	PT_PAPER,
+	PT_AUTO_PAPER,
+	PT_MIX,
+
 	PT_TRIGGER_ON,
 	PT_INPUT,///< the device menu
 	PT_TRIGGER,
-	PT_PAPER,
-	PT_AUTO_PAPER,
+	PT_AUDIO,///< Resolume's FFT buffer
 
 	PT_DROP_SIZE,
 	PT_DROP_RATE,
+
 	PT_SPACING,
 	PT_DEPTH,
 	PT_SPEED,
-	PT_MIX,
-	PT_AUDIO,
 
 	PT_ABOUT_TEXT,
 	PT_COUNT = PT_ABOUT_TEXT + 1 + stoatworks::about::kButtonCount

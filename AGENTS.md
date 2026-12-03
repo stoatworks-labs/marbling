@@ -7,6 +7,15 @@ built section records where this repo departs from it).
 
 ## Status
 
+**v0.1.2, 2026-12-03: each group's controls together in Arena.** Arena starts a new section each
+time the group changes from one control to the next; v0.1.1 showed Marbling three times and
+Trigger twice (rubens issue #1 reported the same in Rubens). The enum and the table now go
+Marbling (Pattern, Paper, Auto Paper, Mix), Trigger (Trigger On, Audio Input, Trigger, Audio),
+Drops, Comb; host indices still equal the ParamIds. Names and groups are unchanged and Arena
+keys saved values by name, so v0.1.1 compositions keep their settings. `--names` fails if a
+group's controls aren't adjacent, with a negative control for it (24 in all). Nothing else
+changed.
+
 **v0.1.1, 2026-11-19: earshot `02306da` and the host's sample rate, so the lowest onset band
 (40-160 Hz) fires on Resolume's FFT** (next section). Nothing else changed: no control, default
 or id, and the audio-input path renders bit for bit as v0.1.0's. verify.sh passes with
@@ -271,7 +280,7 @@ check (software = Apple's renderer at 320x180, in verify.sh unless said):
 
 ## The negative controls and mutants
 
-`matest --negative`, 23 wrong models, each must fail its check; a check with none fails:
+`matest --negative`, 24 wrong models, each must fail its check; a check with none fails:
 
 | check | wrong model |
 | --- | --- |
@@ -297,6 +306,7 @@ check (software = Apple's renderer at 320x180, in verify.sh unless said):
 | `--robust` | nothing ever baked: ops pile up past what the shader traces |
 | `--model` | a drop in progress composed in r, not r² |
 | `--names` | a seventeen-character name added |
+| `--names` | the FFT buffer moved back after Comb: the Trigger group split in two (v0.1.1's layout) |
 | `--cues` | every control ramped between keys |
 
 `tools/mutate.sh`, 27 one-character mutants of the shipped code, each caught. One arm64 tree;

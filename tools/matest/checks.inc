@@ -78,6 +78,7 @@ int runNegative( bool offlineOnly = false, const std::string& only = "" )
 	add( "robust", "nothing ever baked: ops pile up past what the shader traces", 0, kCpuNoBake, 0 );
 	add( "model", "a drop in progress composed in r, not r^2", 0, 0, 1 );
 	add( "names", "a seventeen-character name added", 0, 0, 2 );
+	add( "names", "the FFT buffer moved back after Comb: the Trigger group split in two", 0, 0, 4 );
 	add( "cues", "every control ramped between keys", 0, 0, 3 );
 
 	int unfalsifiable = 0, missing = 0;

@@ -164,14 +164,14 @@ Choosing a device opens it, and on a Mac that asks you once to let Resolume use 
 microphone. The plugin never opens a device under Beat or Manual. Picking a device has not been
 tried in Resolume yet.
 
-**Resolume's Audio setting.** Resolume adds its own **Audio** control to Marbling, as to any
-effect that reads its audio analysis, with three choices. **Composition** (the default) hears
-every clip playing in the composition. **Local** hears only the clip Marbling is on: on a clip
-with its own sound track, that sound; over a picture-only clip, nothing. **External** hears
-Resolume's own audio input (Resolume's Preferences, under Audio), which in the Mac test heard
-nothing. A clip only has sound if its file has a sound track: Resolume's demo `.mov` clips are
-picture only, and their sound is in the matching `.wav` files, so play the `.wav` on a layer of
-its own.
+**Resolume's Audio setting.** The last control in the Trigger group, **Audio**, is drawn by
+Resolume, as for any effect that reads its audio analysis, with three choices. **Composition**
+(the default) hears every clip playing in the composition. **Local** hears only the clip
+Marbling is on: on a clip with its own sound track, that sound; over a picture-only clip,
+nothing. **External** hears Resolume's own audio input (Resolume's Preferences, under Audio),
+which in the Mac test heard nothing. A clip only has sound if its file has a sound track:
+Resolume's demo `.mov` clips are picture only, and their sound is in the matching `.wav` files,
+so play the `.wav` on a layer of its own.
 
 ---
 
@@ -190,6 +190,9 @@ its own.
 - **Trigger On**: Onsets, Beat or Manual.
 - **Audio Input**: where Onsets listens (above).
 - **Trigger**: one trigger, now.
+- **Audio**: which of Resolume's sound Onsets hears on **Resolume FFT**: Composition, Local or
+  External (above). Resolume draws this one. Before v0.1.2 it sat in a second Trigger section
+  of its own, at the bottom.
 
 ### Drops
 
