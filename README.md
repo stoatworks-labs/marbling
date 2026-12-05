@@ -40,15 +40,15 @@ harness's colour card, 4.9 s into the harness's music at the defaults (`--frames
 
 ## Download
 
-**[v0.1.2](https://github.com/stoatworks-labs/marbling/releases/tag/v0.1.2)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.3](https://github.com/stoatworks-labs/marbling/releases/tag/v0.1.3)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`marbling-0.1.2-macos-universal.dmg`](https://github.com/stoatworks-labs/marbling/releases/download/v0.1.2/marbling-0.1.2-macos-universal.dmg) | 592 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`marbling-macos-universal.zip`](https://github.com/stoatworks-labs/marbling/releases/latest/download/marbling-macos-universal.zip) | 525 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`marbling-0.1.3-macos-universal.dmg`](https://github.com/stoatworks-labs/marbling/releases/download/v0.1.3/marbling-0.1.3-macos-universal.dmg) | 638 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`marbling-macos-universal.zip`](https://github.com/stoatworks-labs/marbling/releases/latest/download/marbling-macos-universal.zip) | 564 KB |
 
 </details>
 
@@ -57,8 +57,8 @@ harness's colour card, 4.9 s into the harness's music at the defaults (`--frames
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`marbling-0.1.2-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/marbling/releases/download/v0.1.2/marbling-0.1.2-windows-x86_64-setup.exe) | 361 KB |
-| x64 · .zip archive | [`marbling-windows-x86_64.zip`](https://github.com/stoatworks-labs/marbling/releases/latest/download/marbling-windows-x86_64.zip) | 248 KB |
+| x64 · .exe installer | [`marbling-0.1.3-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/marbling/releases/download/v0.1.3/marbling-0.1.3-windows-x86_64-setup.exe) | 384 KB |
+| x64 · .zip archive | [`marbling-windows-x86_64.zip`](https://github.com/stoatworks-labs/marbling/releases/latest/download/marbling-windows-x86_64.zip) | 273 KB |
 
 </details>
 
