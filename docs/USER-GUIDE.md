@@ -27,14 +27,16 @@ them](hero.png)
 than captured from Resolume: 4.9 s into the harness's music at the defaults, the last stroke
 just finished.*
 
-> **Before you rely on this:** this is **v0.1.1**, a fix to the first release, and early days. Every
+> **Before you rely on this:** this is **v0.1.3**, and early days. Every
 > tool is the closed form from Lu, Jaffer, Jin, Zhao and Mao's "Mathematical Marbling"
 > (2012), and an offline harness drives the plugin's own code on an Apple Silicon Mac's GPU
 > and on Apple's software renderer: a drop lands where the formula says to **2.8e-4 px**, a
 > block of the frame keeps its area through six stacked tools, and through a whole Nonpareil
-> **no pixel** is a blend of two inks. Twenty-three deliberately wrong versions of the plugin and
-> twenty-seven one-character sabotages of its code are all caught. It registers and draws in
-> **Resolume Arena 7.29.0 on a Mac** and **7.27.1 on Windows**, and on the Mac its Trigger and
+> **no pixel** is a blend of two inks. Twenty-seven deliberately wrong versions of the plugin and
+> twenty-nine one-character sabotages of its code are all caught. Earlier versions registered
+> and drew in **Resolume Arena 7.29.0 on a Mac** and **7.27.1 on Windows**; v0.1.3 has been loaded
+> in Arena 7.29 on the Mac, where its presets were listed and recalled, and no more (v0.1.3 on
+> Windows: WINDOWS_PENDING). On the Mac its Trigger and
 > Paper buttons, the Beat trigger and every control did what the harness says they do. But
 > that was over a test card, not a show; **Onsets on Resolume's own FFT (the default trigger)
 > fired there with a demo drum loop playing** (see [Audio Input](#audio-input)). The depths and drop sizes are choices, not
@@ -162,7 +164,9 @@ Only used under **Onsets**.
 
 Choosing a device opens it, and on a Mac that asks you once to let Resolume use the
 microphone. The plugin never opens a device under Beat or Manual. Picking a device has not been
-tried in Resolume yet.
+tried in Resolume yet. From v0.1.3 a device's onsets land at the right moment when Resolume
+draws a frame more than once (for the preview, the output and thumbnails); before, they could
+land early or count twice. That is measured in the plugin's harness, not yet in Resolume.
 
 **Resolume's Audio setting.** The last control in the Trigger group, **Audio**, is drawn by
 Resolume, as for any effect that reads its audio analysis, with three choices. **Composition**
@@ -221,10 +225,45 @@ browser.
 
 ---
 
+## Presets in Resolume's preset menu
+
+From v0.1.3 Resolume's own preset menu, the dropdown at the top of the effect's panel, has six.
+They're Arena-only: SW Marbling has no Preset control of its own. Each picks a **Pattern**,
+sets the drops and the comb, and turns **Auto Paper** on.
+
+- **Stone Rain**: Stone, four larger drops a trigger (0.12 of the frame's height).
+- **Suminagashi Rings**: Suminagashi, two small drops a trigger (0.05), strokes of 1 s.
+- **Gelgit Fine**: Gelgit, six big drops a trigger (0.15), a finer, shallower comb (spacing
+  0.02, depth 0.1), strokes of 0.4 s.
+- **Chevron Deep**: Chevron, four drops of 0.10, a wide, deep comb (spacing 0.06, depth 0.3).
+- **French Curl Slow**: French Curl at the default drops and comb, strokes of 1.5 s.
+- **Bouquet**: Bouquet, five small drops a trigger (0.06), depth 0.2.
+
+**A preset shapes the next drops and strokes**, like the sliders: choose one and nothing changes
+until something triggers. With **Trigger On** at Onsets (the default) that needs sound where
+Resolume's **Audio** setting listens; press **Trigger**, or switch to Beat, to see it at once.
+Four of the six are combed patterns: read
+[Patterns, flashes and keeping it safe](#patterns-flashes-and-keeping-it-safe) first.
+
+There's nothing to install. The first time Arena or Avenue loads the plugin, it writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Marbling/` (Avenue's own folders in Avenue)
+before Resolume reads that folder, so they're there on the first launch. They leave **Trigger
+On**, **Audio Input**, Resolume's **Audio** setting, **Mix** and Arena's own Opacity alone. The
+plugin only replaces a preset it wrote and you haven't changed: edit one and yours stays, delete
+one and it stays gone. Delete the whole folder to get them all back. Set
+`STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
+---
+
 ## Alpha
 
 **Alpha is ink density.** A transparent part of the clip is clear water: nothing under it ever
 shows, it stays clear wherever the comb takes it, and an opaque clip stays opaque at every Mix.
+
+From v0.1.3 the soft edges of a keyed or transparent clip, and **Mix** below 1 over one, no
+longer glow too bright. Resolume hands an effect premultiplied colour and reads it back the same
+way; up to v0.1.2 the plugin premultiplied the clip again and divided its output back, which
+brightened every partly transparent pixel. Opaque clips look exactly as they did.
 
 ## Patterns, flashes and keeping it safe
 
@@ -247,11 +286,22 @@ all); the only clip to reach three a second, in a third of the frame, already di
 own. A bright clip with fast triggers and big drops can still go further than these, so if
 your show needs a guarantee, check your own clips.
 
+**The presets.** Each of the six was measured the same way on the harness's colour card for
+30 s, on a 128 BPM beat and on Onsets from a drum pattern (a kick every half second, a hat
+between). None went over 1.5 flashes a second in any third of the frame. On the beat, none
+flashed over the whole frame. On Onsets, **Stone Rain, Suminagashi Rings and Gelgit Fine
+flashed the whole frame exactly once every two seconds**: that is Auto Paper laying a fresh
+sheet each time a pattern finishes, and how often that happens depends on your music. The
+other three stayed at none over the whole frame.
+
 ## Performance
 
 On the Mac it was measured on (an Apple M4 Max), at the defaults on a 120 BPM beat, about
 **0.3 to 0.5 ms a frame at 1080p** (2 to 3% of a 60 fps frame) and 0.1 to 0.25 ms at 720p; at the most
-it ever traces in a frame (64 strokes and drops) about **1.2 ms at 1080p**. The cost grows
+it ever traces in a frame (64 strokes and drops) about **1.2 ms at 1080p**. From v0.1.3 adding
+the effect is lighter too: it sets up in tens of microseconds and about 6 MB less memory, and
+the onset analyser is only made on the first frame that needs it (never under Beat or Manual).
+The cost grows
 with how many strokes are being traced, not with how old the pattern is. The frame where old
 strokes are folded into the stored map was not timed on its own. Another GPU will differ, and
 nothing has been timed inside Resolume.
@@ -265,6 +315,10 @@ nothing has been timed inside Resolume.
   play its `.wav`), or try Beat or Manual.
 - **I moved a slider and nothing changed.** Drop Size, Drop Rate, Tine Spacing, Depth and Speed
   shape the next trigger's drops and strokes. Trigger once.
+- **I chose a preset and nothing changed.** The same: a preset sets the next drops and strokes.
+  Trigger once, or check that Onsets has something to hear.
+- **Keyed edges glow.** Before v0.1.3 the soft edges of a transparent clip came out too bright.
+  Update; if you still see it, it's a bug worth reporting.
 - **The triggers stopped doing anything.** The pattern has finished and Auto Paper is waiting
   for the last stroke to end, or you're at the end of a pattern with Auto Paper off and it
   has started again on top. Press Paper for a clean sheet.
@@ -283,7 +337,9 @@ nothing has been timed inside Resolume.
 
 - **Tried in Resolume on a test card only.** It loads and draws in Resolume Arena 7.29.0 on a
   Mac and Arena 7.27.1 on Windows, the Windows one on Mesa's software renderer, not a graphics
-  card's driver. Nobody has run a show through it yet.
+  card's driver. Nobody has run a show through it yet. v0.1.3 has only been loaded in Arena on
+  the Mac, where its presets were listed and recalled; nobody has watched a preset marble a clip
+  there. v0.1.3 on Windows: WINDOWS_PENDING.
 - **Onsets on Resolume's FFT have been tried on two demo loops.** In Arena on a Mac, Resolume's
   demo `Beat 001.wav` and `Bass 001.wav` on the layer below fired them, and from v0.1.1 the kick
   band fires there too (about five times a second on `Beat 001.wav`), with about as many

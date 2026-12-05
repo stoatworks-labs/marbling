@@ -7,6 +7,15 @@ built section records where this repo departs from it).
 
 ## Status
 
+**v0.1.3, 2026-12-05: premultiplied in and out, repeat draws stay put, a lighter constructor,
+the host's GL state put back, six Arena-native presets** (next section). No control, default or
+id changed. `OXBOW=… tools/verify.sh` passes on this Mac, including the oxbow host step, the new
+"Repeat draws" step and the "Arena presets" step: 22 checks on the GPU, 10 on Apple's software
+renderer, 27 of 27 negative controls, 29 of 29 mutants, 11 of 11 controls alive. Loaded in
+Resolume Arena 7.29 on macOS through its REST API: every preset listed and recalled exactly.
+Nothing else was checked in Arena for this release (no trigger fell there, so no preset's look
+has been seen; never watched moving). v0.1.3 on Windows: WINDOWS_PENDING.
+
 **v0.1.2, 2026-12-03: each group's controls together in Arena.** Arena starts a new section each
 time the group changes from one control to the next; v0.1.1 showed Marbling three times and
 Trigger twice (rubens issue #1 reported the same in Rubens). The enum and the table now go
@@ -34,6 +43,57 @@ Resolume's FFT fire in Arena on the Mac with `Beat 001.wav` playing below (re-te
 the first run's `Beat 001.mov` has no audio stream: open question 8, settled). The DLL is built by CI (MSVC, clean on the first compile of marbling and
 earshot). earshot is a snapshot of `github.com/stoatworks-labs/earshot` at `02306da`
 (v0.1.0: `8124191`), unpatched.
+
+## v0.1.3: the host contract
+
+- **Premultiplied in and out.** Resolume hands an effect premultiplied colour and reads its
+  output as premultiplied. Up to v0.1.2 `clipTexel` and the display premultiplied the clip
+  again and divided the output back, so partial alpha came out too bright (keyed edges, Mix < 1
+  over transparency); opaque texels were unaffected. Now both read the clip as it comes, hold
+  rgb to `min(rgb, a)` (nothing under alpha 0 can show, and a premultiplied texel never has
+  more), mix premultiplied and write premultiplied. Hooks: `kHookUnclampedClip` (16, was
+  `kHookNoPremultiply`) and `kHookStraightAlpha` (64, v0.1.2's path), each a negative control
+  for `--alpha`. The browser demo's present pass now copies the plugin's output as it is.
+- **Repeat guard** (the fleet's): a draw whose host time moved by less than 0.0005 s (scaled by
+  the clock vote, never backward) is a repeat while no more than 8 come in a row. A repeat skips
+  the clock vote, the step, the triggers and the audio read and draws the bath as it stands; a
+  device's onsets that arrive meanwhile wait for the next frame and are placed inside it. Nine
+  or more in a row is a stopped clock and every call counts. Before, a device's onset arriving
+  between repeats was stamped at the repeat's end: early, or twice (13 triggers for 12 in
+  `--repeats`, 6 ms off).
+- **The constructor.** earshot's engine (rings, FFTs, analysers: about 0.5 ms and 6.2 MiB) is
+  made lazily by `AudioInput::Engine()` on the first frame that needs it, never under Beat or
+  Manual; the constructor takes 15–40 µs and keeps about 13 KiB. `AudioInput` captures the test
+  backend factory at construction.
+- **GL state.** `SavedGLState` also saves and restores the program, textures on units 0–2, draw
+  and read framebuffers, renderbuffer, pack/unpack alignment and row length, and the blend
+  equation, put back as found rather than reset to 0. InitGL and DeInitGL are wrapped too.
+  `ScopedGLState( true )` is v0.1.2's guard, the `--glstate` negative control (`kCpuLeakState`).
+- **Diag** makes its log folder with mkdir(2), one component at a time, not `mkdir -p` through
+  `std::system` (3–8 ms, and a quote in the path broke it). `uploadOps` reuses member arrays.
+- **Arena-native presets.** `presets/arena.json` holds six (Stone Rain, Suminagashi Rings,
+  Gelgit Fine, Chevron Deep, French Curl Slow, Bouquet), each with Auto Paper on; `keep` is
+  Trigger On, Audio Input, Audio, Mix and Arena's own Opacity. There is no Preset control.
+  `stoatworks::arena_presets::installBundled` runs from the constructor, once per process, and
+  only inside Resolume (outside it, nothing is written or logged); it writes into
+  `Documents/Resolume <Arena|Avenue>/Presets/Video Effects/SW Marbling/`, replaces only a file it
+  wrote and the user hasn't edited, and `STOATWORKS_ARENA_PRESETS=off` stops it. The call is
+  guarded by `#if !defined( __EMSCRIPTEN__ )`, and `demo/tools/build-wasm.sh` and
+  `check_shaders.py` leave `ArenaPresets.cpp` out of the wasm.
+  - **Workflow.** Edit `presets/arena.json`, then run `arena_presets.py build <repo>` from
+    `~/Projects/infrastructure/stoatworks-backend/resolume-presets` to write
+    `presets/arena/**.xml`. Those are compiled in by `cmake/ArenaPresets.cmake`; verify.sh's
+    "Arena presets" step checks they are current (`build . --check`; skipped, and says
+    UNCHECKED, without the kit). `arena_presets.py harvest` re-reads the control list from a
+    running Arena into `presets/arena-schema.json`.
+  - **A preset shapes the next drops and strokes**, as the sliders do: nothing shows until a
+    trigger. A still of a preset on a silent rig at Onsets is blank, rightly: set Trigger On to
+    Beat (or press Trigger) to see one.
+  - **Flashes** (xenon's flashcheck rule, 160x90, 60 fps, 30 s on the look card): every preset
+    ≤ 1.5/s in any third-of-frame window; full-field 0 on a 128 BPM beat; on Onsets (the
+    harness's music) Stone Rain, Suminagashi Rings and Gelgit Fine sit at exactly 0.5/s
+    full-field, Auto Paper's whole-frame sheet once per finished pattern, so music-dependent.
+    The other three and the defaults 0 full-field.
 
 ## Resolume's FFT (v0.1.1)
 
@@ -124,9 +184,10 @@ ink is blended, so an edge between two inks stays sharp however many strokes cro
   taken in the clip's encoded values, not linear light (a choice: an eyedropper of the
   picture). Written to a 64-texel palette; a frame's bake never touches a drop whose colour is
   not written yet (≤ 16 new ops a frame).
-- **Alpha is ink density.** The clip is premultiplied before anything samples it; the Mix is
-  premultiplied; the output is unpremultiplied for the host. Mix 0 returns the clip by
-  texelFetch, bit for bit.
+- **Alpha is ink density.** The clip is read premultiplied, as Resolume hands it, with rgb held
+  to alpha before anything samples it; the Mix is premultiplied; the output is premultiplied for
+  the host (from v0.1.3; v0.1.2 and earlier premultiplied again and unpremultiplied the output).
+  Mix 0 returns the clip by texelFetch, bit for bit.
 - **Animation.** A comb or circular stroke in progress is the same op with α (θ) scaled by its
   progress, a drop with r² scaled: these compose exactly, so a stroke cut into frames is the
   whole stroke. A stroke takes Speed's 0.1–2 s; a drop grows over half that.
@@ -177,6 +238,9 @@ comb's depth relative to a tray, so none of these is "right".
 
 ## Cost
 
+v0.1.3's verify.sh run (2026-12-05) gave the defaults 0.33 ms GPU median at 720p and 0.43 ms
+at 1080p, and 64 ops 0.55 and 1.23 ms (the machine is shared, so these wander; no case baked).
+
 `matest --bench` in the final verify.sh run of 2026-11-17 (this Mac's GPU, Apple Silicon,
 shared with other builds; load average about 5). GL_TIME_ELAPSED, median and worst of 120
 frames after 240 of warm-up:
@@ -198,9 +262,9 @@ above baked).
 - **The palette pass never bound the clip.** Every drop sampled the zero texture (the
   driver said "unit 0 ... unloadable"). The plugin's bug, found by the checks' first runs;
   `writePalette` now binds the input, sets InputSize, and unbinds.
-- **Ink thinned evenly reads back right.** The output is unpremultiplied, so a drop's ink
-  scaled by 16/17 in all four channels has the right colour and only its alpha short: `--ink`
-  passed against that mutant. The census now requires alpha 1 on its opaque cards.
+- **Ink thinned evenly reads back right.** Up to v0.1.2 the output was unpremultiplied, so a
+  drop's ink scaled by 16/17 in all four channels had the right colour and only its alpha short:
+  `--ink` passed against that mutant. The census requires alpha 1 on its opaque cards.
 - **A reflection reads as a valid position.** The coordinate card is mirror-extended, so a
   position pushed beyond the window reads back as its reflection, inside. Excluded where the
   map's local determinant (central differences) is not positive; every tool keeps orientation.
@@ -232,6 +296,16 @@ above baked).
 - The machine's: heredocs hang without TMPDIR set; no `timeout` (perl alarm); in a while-read
   loop ffmpeg needs `-nostdin`; CMake needs `LANGUAGES C CXX` for the interposer's C; Apple's
   software renderer takes ~9.5 min for every check at 320x180, so verify.sh runs ten there.
+- **Apple's software renderer isn't bit-for-bit repeatable at Mix 0.5**: the same card twice
+  differs by an ulp in a few hundred floats (v0.1.2 too). `--alpha`'s (b), white under alpha 0
+  against black, is therefore within 1e-6, not exact; a real leak is the white itself.
+- **Under zsh an unquoted `$extra` holding `--beat 128` is one argument**, not two (zsh doesn't
+  word-split). Use an array, or run the script under bash.
+- **Never start a thread from a plugin constructor or a static initialiser**: `dlclose` holds
+  dyld's loader lock, and a thread that touches the loader deadlocks the host. Slow one-time
+  work goes in the first InitGL (or the first frame that needs it, as earshot's engine does).
+- **A constructor that opens its log** (`diag::init`) is what the fleet's once did, and what
+  `--construct`'s negative control puts back: it fails the "no log folder" line.
 
 ## Verified, and assumed
 
@@ -247,8 +321,14 @@ later op is composed after); the clip mirror-extended beyond the window; Resolum
 onsets usable (earshot's host path is frame-quantised; its bins follow Arena 7.29.0's law as
 measured on one Mac on 2026-11-19).
 
-Not done: loading it into Resolume; a live device; a Windows build; a user guide, presets, an
-OpenFX port, a browser demo; antialiasing (edges are pixel-sharp; [Lu] uses 2×2 RGSS).
+v0.1.3, by `tools/verify.sh` on 5 December 2026: all of the above again, plus `--repeats`,
+`--construct`, the extended `--alpha` (16 checks) and `--glstate` (3), the "Repeat draws" step
+and the "Arena presets" step.
+
+Not done (as of v0.1.3): a live device; a show; a preset watched marbling in Resolume; an OpenFX
+port; antialiasing (edges are pixel-sharp; [Lu] uses 2×2 RGSS). (Loading into Resolume, a
+Windows build, the user guide, the browser demo and presets have all since been done; see
+Status.)
 
 ## Would this hold on another rasteriser, at another raster?
 
@@ -265,9 +345,16 @@ check (software = Apple's renderer at 320x180, in verify.sh unless said):
 - `--period`: 0.5 px (a cusp between samples). Software: passes.
 - `--resample`: the bilinear prediction in double, with float times the map's gradient.
   Software: passes.
-- `--paper`, `--alpha`: bit-exact through texelFetch. Software: pass.
+- `--paper`, `--alpha`: bit-exact through texelFetch, but for `--alpha`'s (b) (white under
+  alpha 0 against black) within 1e-6 and its (e) (the half-transparent clip back at Mix 1)
+  within 1e-6. Software: pass.
 - `--clock`: bit-exact, same context. Software: passes.
-- `--glstate`: GL queries. Software: passes.
+- `--glstate`: GL queries, from InitGL, DeInitGL and 80 frames. Software: passes.
+- `--repeats`: frames drawn once against three times at the same host time, bit for bit, and
+  trigger times; GPU only (not in the software ten).
+- `--construct`: no GL; a child process (`--construct-child`) times its first constructor
+  (< 1 ms), measures the heap it keeps (< 256 KiB) and checks no log folder is made; then
+  `diag::init` makes a folder whose path holds a quote and three missing levels.
 - `--ink`, `--rate`, `--resize`, `--robust`: hundreds of frames each, left off the software
   run for time. An earlier `--all` on the software renderer at 320x180 (commit 33e5243, 2026-11-16,
   9 min 32 s) passed all 55 checks, before the census's alpha rule, the six-case `--undo` and
@@ -280,7 +367,7 @@ check (software = Apple's renderer at 320x180, in verify.sh unless said):
 
 ## The negative controls and mutants
 
-`matest --negative`, 24 wrong models, each must fail its check; a check with none fails:
+`matest --negative`, 27 wrong models, each must fail its check; a check with none fails:
 
 | check | wrong model |
 | --- | --- |
@@ -294,22 +381,25 @@ check (software = Apple's renderer at 320x180, in verify.sh unless said):
 | `--resample` | the baked map read nearest, not bilinear |
 | `--rate` | beats placed at the frame, not inside it |
 | `--clock` | the host's clock read through a float |
+| `--repeats` | no repeat guard, and each draw at the same host time stepping the clock again |
 | `--resize` | a resize loses the map instead of resampling it |
 | `--paper` | Paper does nothing |
-| `--alpha` | the clip sampled straight, not premultiplied |
+| `--alpha` | the clip's colour not held to its alpha: white under alpha 0 shows |
+| `--alpha` | v0.1.2's straight alpha: the premultiplied clip premultiplied again, the output divided back |
 | `--triggers` | beats and onsets placed at the frame, not inside it |
 | `--hostfft` | Resolume's bins filed whole under the band holding each one's centre (earshot 8124191's rule): the lowest band gets none |
 | `--hostfft` | the host's sample rate never reaches earshot |
 | `--hostfft` | every band's onset a trigger of its own, none merged |
 | `--coreaudio` | the device menu listed and Audio Input applied whatever Trigger On says |
-| `--glstate` | the display pass leaves its program and textures bound |
+| `--glstate` | v0.1.2's guard: InitGL and DeInitGL unguarded, the program and textures reset to 0, the read framebuffer, pixel store and blend equation not put back |
 | `--robust` | nothing ever baked: ops pile up past what the shader traces |
 | `--model` | a drop in progress composed in r, not r² |
 | `--names` | a seventeen-character name added |
 | `--names` | the FFT buffer moved back after Comb: the Trigger group split in two (v0.1.1's layout) |
 | `--cues` | every control ramped between keys |
+| `--construct` | the constructor opening its log (`diag::init`), as the fleet's once did |
 
-`tools/mutate.sh`, 27 one-character mutants of the shipped code, each caught. One arm64 tree;
+`tools/mutate.sh`, 29 one-character mutants of the shipped code, each caught. One arm64 tree;
 before each mutant the object and the matest binary are deleted, and the mutant is proved in
 the build (the object differs from the unmutated one; a GLSL mutant's text is in the binary);
 every named check must pass unmutated first; 320x180; perl alarm 300 s (a timeout counts as
@@ -330,7 +420,8 @@ caught, and is said):
 | Shaders.cpp (GLSL) | a resize scaling the map's positions the wrong way, * → / | `--resize` |
 | Shaders.cpp (GLSL) | a drop's ink the mean of 16 samples over 17, 6 → 7 | `--ink` |
 | Shaders.cpp (GLSL) | the bake's ink marker −1 + a, − → + | `--ink` |
-| Shaders.cpp (GLSL) | the clip premultiplied by adding its alpha, * → + | `--alpha` |
+| Shaders.cpp (GLSL) | the clip's colour held to its red, not its alpha, a → r | `--alpha` |
+| Shaders.cpp (GLSL) | the sampled clip's colour held to its red, not its alpha, a → r | `--alpha` |
 | Shaders.cpp (GLSL) | Mix 1 returning the clip untouched, 0 → 1 | `--alpha` |
 | Bath.cpp | Nonpareil's finishing comb the ½" one, not the ¼", 1 → 2 | `--model` |
 | Bath.cpp | a stroke in progress travelling α / p, * → / | `--model` |
@@ -343,6 +434,7 @@ caught, and is said):
 | Marbling.cpp | a button that can never be pressed, 0.5 → 1.5 | `--triggers` |
 | Marbling.cpp | the resize's scale height times the old height, / → * | `--resize` |
 | Marbling.cpp | the audio device opened when Trigger On is not Onsets, == → != | `--coreaudio` |
+| Marbling.cpp | the repeat guard taking every moving frame for a repeat, < → > | `--repeats` |
 | Audio.cpp | `MARBLING_NO_DEVICES=1` read as off, "0" → "1" | `--coreaudio` |
 
 ## The sweep's honest list
@@ -400,7 +492,9 @@ woofer's pattern.
   plugin classes, FFGLLog, FFGLShader, FFGLFBO, FFGLScreenQuad and the scoped bindings,
   compiled unmodified by emscripten (`demo/tools/build-wasm.sh`, em++ 6.0.5, `-O3`, about 15 s).
   The op list, the recipes, Auto Paper, the triggers and the passes are that C++. Left out:
-  `EffectPlugin.cpp`. The script fails if a `source/*.cpp` or an earshot `src/*.cpp` it doesn't
+  `EffectPlugin.cpp` and, from v0.1.3, `ArenaPresets.cpp` (the page has no preset folder; the
+  install call in the constructor is under `#if !defined( __EMSCRIPTEN__ )`, and
+  `check_shaders.py` leaves it out of the hashed inputs). The wasm was rebuilt for v0.1.3. The script fails if a `source/*.cpp` or an earshot `src/*.cpp` it doesn't
   list appears.
 - **What is the page's**: `demo/wasm/glue.cpp` plays the host (constructs the plugin, reads its
   declarations back through the SDK so the panel is built from them, forwards
@@ -412,9 +506,9 @@ woofer's pattern.
   word `precise` on sinSeries' `k` and `y`) and glEnable/glDisable/glIsEnabled
   (GL_PROGRAM_POINT_SIZE, which WebGL2 lacks). The plugin draws into a host framebuffer of the
   page's (RGBA8, registered in emscripten's tables so its saved-state glGet names it); the page
-  premultiplies that onto the canvas with its own small GLSL pass, because the plugin's output
-  is straight colour (Suminagashi's clear drops are alpha 0) and the kit's canvas is
-  premultiplied. Also the page's: the host row (audio, tempo, a file), the colour card (matest's
+  copies that to the canvas as it is with its own small GLSL pass, because from v0.1.3 the
+  plugin's output is premultiplied (Suminagashi's clear drops are alpha 0), as is the kit's
+  canvas (up to v0.1.2 the output was straight and the pass premultiplied it). Also the page's: the host row (audio, tempo, a file), the colour card (matest's
   `lookCard` arithmetic as a kit clip, in float, 8-bit), the read-outs' units (H = frame
   heights), tooltips, the thirteen presets (in frame heights, drops and seconds, through the
   plugin's inverses via `ma_param_from`), the line under the picture and Diag's log from
@@ -460,7 +554,7 @@ woofer's pattern.
   by the setter their type takes, read from a hand table of the `uniform( shader, "Name", arg )`
   calls checked against the source; matest's music and feed lines in the glue; no served file
   naming a device API; the hashes of every input the .wasm was built from
-  (`demo/wasm/inputs.sha256`, 64 files) and the SDK pin; no output executable. Any change under
+  (`demo/wasm/inputs.sha256`, 65 files as of v0.1.3) and the SDK pin; no output executable. Any change under
   `source/` or `external/earshot/` needs `demo/tools/build-wasm.sh` rerun and its outputs
   committed (mode 644).
 - **Compared with matest, once (2026-11-18), by `demo/tools/crosscheck.py`** (in the repo;
@@ -518,8 +612,9 @@ woofer's pattern.
   EXT_color_buffer_float and the page stops without it; the page's premultiplying copy to the
   canvas; the clock is the page's and primed, a paused control move moves nothing, a paused
   Trigger lays a drop of radius 0; a frame is a display refresh; WebAssembly has no fused
-  multiply-add and musl's libm; the clip is 8-bit and premultiplied by the kit and again by the
-  plugin, so the kit's alpha clip is left out; the warning is the page's; the About block is
+  multiply-add and musl's libm; the clip is 8-bit and premultiplied by the kit (which the plugin
+  reads as it comes from v0.1.3; before, it premultiplied it again), and the page's clips are
+  all opaque, so the kit's alpha clip is still left out; the warning is the page's; the About block is
   off the panel; nothing on the page is measured against Resolume (the crosscheck is against
   matest; the release's Arena checks, Mac and win-lab, drove the plugin, not this page); Onsets
   on Resolume's FFT fire in Arena on the Mac (from v0.1.1 the lowest band too), and the plugin

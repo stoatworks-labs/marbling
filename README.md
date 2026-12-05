@@ -5,7 +5,8 @@
 > Arena 7.29.0 on a Mac and 7.27.1 on Windows**, over a test card only, where it registers,
 > draws, and on the Mac answers its buttons, the Beat trigger and every control as the harness
 > says, and **Onsets on Resolume's own FFT fire there with a demo drum loop playing**; it has
-> never opened a live audio device (see [Status](#status)). The rest is established
+> never opened a live audio device (see [Status](#status)). v0.1.3 has been loaded in Arena 7.29
+> on the Mac through its REST API only, where its six presets were listed and recalled. The rest is established
 > by an offline harness, `matest`, that drives the real plugin class through the same
 > `ProcessOpenGL` a host calls, in a headless GL context on a synthetic clock, on this Mac's GPU
 > at 1280x720 and 320x180 and on Apple's software renderer, and feeds it audio through the same
@@ -17,7 +18,7 @@
 > whole Nonpareil, **no pixel** is a blend of inks or a colour that was never dropped. One bake's
 > resampling is the one place the picture blurs, and it is measured, not hidden: at the default
 > comb, **12%** of pixels move more than half a pixel at 1280x720. 24, 60 and 144 fps give **the
-> same picture** (compared at 320x180). **23** deliberately wrong models and **27** one-character mutants of the
+> same picture** (compared at 320x180). **27** deliberately wrong models and **29** one-character mutants of the
 > shipped code are all caught. The patterns' depths and the drops' sizes are **chosen** (no
 > source gives them as fractions of a tray): see [Status](#status).
 
@@ -138,14 +139,63 @@ stroke has finished, so the finished marbling is always seen whole. Paper lays o
 | Speed | one stroke takes 2 s – 0.1 s (0.6 s); a drop grows over half that |
 | Mix | the marbling over the clip, premultiplied (1) |
 
-**Alpha is ink density.** The clip is premultiplied before anything samples it, so nothing
-under a transparent pixel ever shows, a clear region of the clip stays clear wherever the comb
-takes it, and an opaque clip stays opaque at every Mix. Mix 0 hands the clip through bit for
-bit.
+**Alpha is ink density.** Resolume hands an effect premultiplied colour and reads it back the
+same way, and from v0.1.3 the plugin does too: it reads the clip as it comes, holds every
+colour to its alpha, and writes premultiplied colour. Nothing under a transparent pixel ever
+shows, a clear region of the clip stays clear wherever the comb takes it, and an opaque clip
+stays opaque at every Mix. Mix 0 hands the clip through bit for bit. Up to v0.1.2 the plugin
+premultiplied the clip a second time and divided its output back, so the soft edges of a keyed
+or transparent clip, and Mix below 1 over one, came out too bright. Opaque clips look as they
+did.
+
+## Presets in Resolume's preset menu
+
+From v0.1.3 Resolume's own preset menu (the dropdown at the top of the effect's panel) has six.
+They are Arena-only: SW Marbling has no Preset control. Each picks a Pattern and sets the drops
+and the comb, with Auto Paper on:
+
+- **Stone Rain**: Stone, four larger drops a trigger (0.12 frame heights).
+- **Suminagashi Rings**: Suminagashi, two small drops a trigger (0.05), strokes of 1 s.
+- **Gelgit Fine**: Gelgit, six big drops a trigger (0.15), a finer, shallower comb (spacing
+  0.02, depth 0.1), strokes of 0.4 s.
+- **Chevron Deep**: Chevron, four drops of 0.10, a wide, deep comb (spacing 0.06, depth 0.3).
+- **French Curl Slow**: French Curl at the default drops and comb, strokes of 1.5 s.
+- **Bouquet**: Bouquet, five small drops a trigger (0.06), depth 0.2.
+
+**A preset shapes the next drops and strokes, as the sliders do.** Nothing changes on screen
+until something triggers, and with Trigger On at Onsets (the default) that needs sound where
+Resolume's **Audio** setting listens. Four of the six are combed patterns, with the stripes
+described under [Patterns and flashes](#patterns-and-flashes), which also has each preset's
+flash figures.
+
+There's nothing to install: the first time Arena or Avenue loads the plugin, it writes them
+into `Documents/Resolume Arena/Presets/Video Effects/SW Marbling/` (Avenue's own folders in
+Avenue) before Resolume reads that folder. They leave **Trigger On**, **Audio Input**, Resolume's
+**Audio** setting, **Mix** and Arena's own Opacity alone. The plugin only replaces a preset it
+wrote and you haven't changed: edit one and yours stays, delete one and it stays gone. Delete
+the folder to get them all back, or set `STOATWORKS_ARENA_PRESETS=off` to stop it writing
+anything. Outside Resolume (the harness, oxbow, the browser demo) it writes no presets.
 
 ## Status
 
-**v0.1.2, 3 December 2026, and early days.** v0.1.2 sends the controls in the user guide's
+**v0.1.3, 5 December 2026, and early days.** v0.1.3 brings no new control and changes no default.
+
+- **Keyed and transparent clips.** Soft edges over transparency, and Mix below 1 over a keyed
+  clip, no longer glow too bright: the plugin now takes and gives premultiplied colour, as
+  Resolume does ([above](#controls)). Opaque clips are unchanged.
+- **Repeated draws.** Resolume draws each instant two or more times (preview, output,
+  thumbnails). A repeat now draws the bath as it stands and moves nothing, so onsets from a
+  capture device land at the right moment instead of early or twice. Measured in the harness
+  (below); a device has still never been opened in Resolume.
+- **Loading.** The constructor is about 20 times faster (15–40 µs, was about 560 µs) and keeps
+  13 KiB instead of 6.2 MiB: the onset analyser is made on the first frame that needs it, and
+  never under Beat or Manual.
+- **Housekeeping.** The log folder is made without a shell, and Arena's GL state (program,
+  textures, framebuffers, pixel store, blend equation) is left as the plugin found it, from
+  every frame and from setting up and tearing down.
+- **Six presets in Resolume's own menu** ([above](#presets-in-resolumes-preset-menu)).
+
+v0.1.2, of 3 December, sends the controls in the user guide's
 order, so Arena shows each group as one section: v0.1.1 split Marbling into three and Trigger
 into two. Names and groups are unchanged, so v0.1.1's saved settings carry over. v0.1.1 makes the lowest onset band, 40–160 Hz,
 fire on Resolume's FFT: in v0.1.0 it never did, and kicks triggered through the 160–640 Hz band
@@ -153,10 +203,17 @@ alone (below). The rest is v0.1.0's, of 18 November. It has been loaded into Res
 on a Mac and 7.27.1 on Windows, over a test card only (below). It hasn't been through a show,
 nothing has been timed inside Resolume, and it has never opened a live audio device.
 `oxbow probe` reads the bundle as a host does (`SW Marbling` / `MA01` / effect, inputs 1..1).
-There's a [user guide](docs/USER-GUIDE.md) and a [browser demo](#browser-demo), but no presets,
-no OpenFX port and no source version (`MA02` is held).
+There's a [user guide](docs/USER-GUIDE.md), a [browser demo](#browser-demo) and six presets
+in Resolume's menu (no Preset control), but no OpenFX port and no source version (`MA02` is
+held).
 
 ### In Resolume Arena
+
+**v0.1.3 on a Mac** (Arena 7.29, 5 December 2026), through Arena's REST API only: it loaded,
+and every one of the six presets in Resolume's menu was listed and recalled exactly. No more
+than that was checked in Arena for this release; nothing triggered there, so no preset's look
+has been seen in Arena. v0.1.3 on Windows: WINDOWS_PENDING. The readings below are earlier
+versions'.
 
 **On a Mac** (Arena 7.29.0, Apple M4 Max, 18 November 2026), over Arena's REST API and the
 composition monitor's snapshot, with the plugin's own log: one layer added on top of a
@@ -278,7 +335,20 @@ AGENTS.md has them all.
   host update before its low end (4 of 10 kicks at 48 kHz, 0 at 44.1 kHz; v0.1.0 does it too).
 - **Raster, paper, alpha.** A resize mid-run: every judged pixel on the per-pixel prediction. Paper:
   the clip back bit for bit. Mix 0: 0 of 3.7 million floats differ; white under transparent
-  pixels: 0 floats differ, on the coordinate card and on Arena's two DXV alpha clips.
+  pixels: 0 floats differ, on the coordinate card and on Arena's two DXV alpha clips. From
+  v0.1.3, over a premultiplied clip with a transparent band and a half-alpha disc, at Mix 1 and
+  0.5 after ten triggers: 0 colour channels above their alpha; at Mix 1 with no trigger the
+  clip comes back as it went in.
+- **Repeated draws** (new in v0.1.3). Each frame drawn once against three times at the same
+  host time, with a device's audio still arriving between the draws: the same triggers at the
+  same microseconds and the same picture, bit for bit, on the host's beat, on onsets from a
+  device and on onsets from Resolume's FFT. v0.1.2's code drew 13 triggers for 12 on the device
+  case, up to 6 ms off.
+- **Loading and the host's GL** (new in v0.1.3). The first constructor in a fresh process:
+  16.8 µs, 13.7 KiB kept, no log folder made (v0.1.2's: 561 µs, 6.2 MiB). The GL state the host
+  hands over (program, three textures, vertex array, framebuffers, renderbuffer, blend function
+  and equation, pixel store) is what it gets back, from InitGL, DeInitGL and 80 frames with 18
+  bakes.
 - **No audio device.** With `MARBLING_NO_DEVICES=1`, or with Trigger On at Beat or Manual, an
   interposer sees 0 audio-framework loads and 0 CoreAudio calls (and does see them with the gate
   off and Onsets on, so it can see).
@@ -303,7 +373,9 @@ AGENTS.md has them all.
   spectrum about every 43 ms), its bins were measured in Arena 7.29.0 on one Mac only, and a hit
   can trigger twice. The 50 ms merge was not changed for that.
 - **A live audio device.** Never opened: the device path is earshot's, tested there on a
-  scripted backend.
+  scripted backend. v0.1.3's repeat fix for device onsets is measured in the harness only.
+- **The presets at work in Resolume.** Arena lists and recalls them exactly; nobody has watched
+  one marble a clip there.
 - **How long a finished pattern should show.** Auto Paper waits for the last stroke, then lays
   the sheet on the next trigger, so on fast onsets a finished marbling shows for about one
   trigger (a quarter of a second at four a second). A hold would be a new control.
@@ -327,6 +399,14 @@ as Stone and Suminagashi), and Suminagashi at its defaults: **no clip went over 
 second at any of them**. The plugin's own worst was two a second over the whole frame
 (Suminagashi at its fastest, on a clip with none bare); the one clip at three a second, in a
 third of the frame, was at three bare.
+
+**The six presets (v0.1.3)** were measured the same way on the harness's colour card (160x90,
+60 fps, 30 s each), on a 128 BPM beat and on Onsets from the harness's music (a kick every 0.5 s
+with a hat between). Every preset stayed at or under 1.5 flashes a second in any third of the
+frame. Over the whole frame, on the beat, none flashed at all. On Onsets, **Stone Rain,
+Suminagashi Rings and Gelgit Fine sat at exactly 0.5 a second over the whole frame**: Auto Paper
+lays a whole-frame sheet once per finished pattern, and how often that comes depends on the
+music. The other three, and the defaults, stayed at 0 over the whole frame.
 
 ## Browser demo
 
@@ -381,8 +461,9 @@ That's the whole lot, under bash: shader hygiene and `glslc`, the submodule pin 
 earshot snapshot, a fresh universal build with no warnings, the bundle's architecture, plist
 and ad-hoc signature, a host's view of it through `oxbow` (required), every check at two
 rasters and ten on the software renderer, the checks that need no GL context, Arena's alpha
-clips, the pipe, the negative controls, the mutants, the sweep for dead controls and the render
-cost. No step opens an audio device. `CLAUDE.md` lists the checks one by one.
+clips, the pipe, repeated draws, the negative controls, the mutants, the sweep for dead
+controls, the Arena presets against their source, and the render cost. No step opens an audio
+device. `CLAUDE.md` lists the checks one by one.
 
 A clip through it, triggered on a 120 BPM beat (without `--set` and `--beat` it triggers on the
 harness's own kicks and hats, fed through earshot):
