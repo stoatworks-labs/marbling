@@ -41,16 +41,10 @@ void AudioInput::SetBackendFactoryForTest( BackendFactory factory )
 	g_factory = factory;
 }
 
-AudioInput::AudioInput()
+AudioInput::AudioInput() :
+	factory( g_factory )
 {
-	//The engine opens nothing until selectDevice: its miniaudio context is
-	//made in open() and enumerate(), never here (earshot src/Miniaudio.cpp).
-	if( g_factory != nullptr )
-		engine = std::make_unique< earshot::Engine >( makeConfig(), g_factory() );
-	else
-		engine = std::make_unique< earshot::Engine >( makeConfig() );
-	if( !engine->ok() )
-		diag::error( "earshot could not allocate: no onsets" );
+	//No engine here (Engine()): only the menu's labels.
 	slots.push_back( { kHostFftLabel, "", 0.0f } );
 	slots.push_back( { kDefaultLabel, earshot::kDefaultDevice, earshot::deviceKey( earshot::kDefaultDevice ) } );
 	while( static_cast< int >( slots.size() ) < kInputSlots )
@@ -59,16 +53,32 @@ AudioInput::AudioInput()
 
 AudioInput::~AudioInput() = default;
 
+earshot::Engine& AudioInput::Engine()
+{
+	if( !engine )
+	{
+		//The engine opens nothing until selectDevice: its miniaudio context is
+		//made in open() and enumerate(), never here (earshot src/Miniaudio.cpp).
+		if( factory != nullptr )
+			engine = std::make_unique< earshot::Engine >( makeConfig(), factory() );
+		else
+			engine = std::make_unique< earshot::Engine >( makeConfig() );
+		if( !engine->ok() )
+			diag::error( "earshot could not allocate: no onsets" );
+	}
+	return *engine;
+}
+
 bool AudioInput::EnsureListed()
 {
 	if( listed )
 		return false;
 	listed = true;
 	std::vector< earshot::DeviceInfo > devices;
-	if( g_factory != nullptr )
+	if( factory != nullptr )
 	{
 		//A throwaway backend of the harness's kind: it lists, it opens nothing.
-		if( auto lister = g_factory() )
+		if( auto lister = factory() )
 			devices = lister->enumerate();
 	}
 	else if( !DevicesDisabled() )
@@ -106,13 +116,13 @@ void AudioInput::Apply()
 	}
 	//MARBLING_NO_DEVICES=1: never opened, nor even looked up (earshot's lookup
 	//itself starts CoreAudio). Resolume's FFT.
-	if( !name.empty() && g_factory == nullptr && DevicesDisabled() )
+	if( !name.empty() && factory == nullptr && DevicesDisabled() )
 		name.clear();
 	if( name == applied )
 		return;
 	applied = name;
 	feeding = false;//any select ends a feed
-	engine->selectDevice( name.c_str() );
+	Engine().selectDevice( name.c_str() );
 	diag::info( "audio input: " + ( name.empty() ? std::string( "Resolume FFT" ) : name ) );
 }
 
@@ -121,7 +131,7 @@ void AudioInput::Release()
 	if( applied.empty() )
 		return;
 	applied.clear();
-	engine->selectDevice( "" );
+	Engine().selectDevice( "" );
 	diag::info( "audio input closed: Trigger On is not Onsets" );
 }
 
@@ -132,38 +142,39 @@ void AudioInput::SetHostRate( unsigned int rate )
 	hostRate          = rate;
 	earshot::Config c = makeConfig();
 	c.hostBins.sampleRate = static_cast< double >( rate );
-	engine->configure( c );
+	Engine().configure( c );
 	diag::info( "host audio at " + std::to_string( rate ) + " Hz: Resolume's FFT bins are " + std::to_string( rate / 128u ) + " Hz each" );
 }
 
 void AudioInput::SetHostCentreOnlyForTest( bool on )
 {
-	engine->mutations().hostCentreOnly = on;
+	Engine().mutations().hostCentreOnly = on;
 }
 
 double AudioInput::HostRateForTest() const
 {
-	return engine->config().hostBins.sampleRate;
+	return engine ? engine->config().hostBins.sampleRate : makeConfig().hostBins.sampleRate;
 }
 
 const earshot::Frame& AudioInput::Update( double hostSeconds, const float* bins, int binCount )
 {
-	return engine->update( hostSeconds, bins, binCount );
+	return Engine().update( hostSeconds, bins, binCount );
 }
 
 const earshot::Frame& AudioInput::Frame() const
 {
-	return engine->frame();
+	static const earshot::Frame kNone;
+	return engine ? engine->frame() : kNone;
 }
 
 void AudioInput::Feed( const float* interleaved, int frames, int rate, int channels )
 {
 	if( !feeding )
 	{
-		engine->feedBegin( rate, channels );
+		Engine().feedBegin( rate, channels );
 		feeding = true;
 	}
-	engine->feed( interleaved, frames );
+	Engine().feed( interleaved, frames );
 }
 
 } // namespace marbling

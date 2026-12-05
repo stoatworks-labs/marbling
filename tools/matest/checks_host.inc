@@ -113,6 +113,108 @@ int runCoreaudioChild( const std::string& arg )
 // --coreaudio: with the gate on, or audio triggering off, nothing calls
 // into CoreAudio or loads it by name -- counted by an interposer.
 //===========================================================================
+//===========================================================================
+// --construct: the first constructor in a process, timed, touches no disk;
+// InitGL's diag::init makes the log folder with mkdir(2), a quote in the
+// path and all (fact 5: Arena deletes a slow prototype mid-instantiateGL).
+//===========================================================================
+/// The child: MARBLING_LOG_DIR = `dir`, then the process's first and second
+/// constructors timed, the folder looked for, diag::init, looked for again.
+int runConstructChild( const std::string& arg )
+{
+	const size_t colon = arg.rfind( ':' );
+	const std::string dir = arg.substr( 0, colon );
+	const int model       = std::atoi( arg.substr( colon + 1 ).c_str() );
+	setenv( "MARBLING_LOG_DIR", dir.c_str(), 1 );
+	struct stat info {};
+	malloc_statistics_t before {}, after {};
+	malloc_zone_statistics( nullptr, &before );
+	const auto t0 = std::chrono::steady_clock::now();
+	MarblingPlugin* first = new MarblingPlugin();
+	if( model == 5 )
+		marbling::diag::init();//the negative control: a constructor that opens its log
+	const auto t1 = std::chrono::steady_clock::now();
+	malloc_zone_statistics( nullptr, &after );
+	const double heapKiB = ( static_cast< double >( after.size_in_use ) - static_cast< double >( before.size_in_use ) ) / 1024.0;
+	const bool afterConstruct = stat( dir.c_str(), &info ) == 0;
+	MarblingPlugin* second = new MarblingPlugin();
+	const auto t2 = std::chrono::steady_clock::now();
+	marbling::diag::init();
+	const bool afterInit = stat( dir.c_str(), &info ) == 0 && S_ISDIR( info.st_mode );
+	const std::string log = marbling::diag::logPath();
+	bool logged           = false;
+	{
+		std::ifstream file( log );
+		std::string line;
+		while( std::getline( file, line ) )
+			logged = logged || line.find( "plugin loaded" ) != std::string::npos;
+	}
+	delete first;
+	delete second;
+	std::printf( "construct first_us=%.1f second_us=%.1f dir_after_construct=%d dir_after_init=%d logged=%d heap_kib=%.1f\n",
+	             std::chrono::duration< double, std::micro >( t1 - t0 ).count(), std::chrono::duration< double, std::micro >( t2 - t1 ).count(),
+	             afterConstruct ? 1 : 0, afterInit ? 1 : 0, logged ? 1 : 0, heapKiB );
+	return 0;
+}
+
+int runConstruct( const Perturb& perturb )
+{
+	std::printf( "\n=== construct: the first constructor in a fresh process (and the second) under 1 ms, touching no disk; diag::init, from InitGL, "
+	             "makes a log folder whose path holds a quote and three missing levels, and writes its first line\n" );
+	char base[] = "/tmp/maconstruct.XXXXXX";
+	if( mkdtemp( base ) == nullptr )
+	{
+		Check( false, "mkdtemp" );
+		return Verdict();
+	}
+	const std::string dir = std::string( base ) + "/it's a \"log\" folder/marbling/logs";
+	const std::string self = selfPath();
+	const std::string arg  = dir + ":" + std::to_string( perturb.model );
+	std::vector< char* > argv = { const_cast< char* >( self.c_str() ), const_cast< char* >( "--construct-child" ), const_cast< char* >( arg.c_str() ), nullptr };
+	int pipeFds[ 2 ];
+	std::string out;
+	if( pipe( pipeFds ) == 0 )
+	{
+		posix_spawn_file_actions_t actions;
+		posix_spawn_file_actions_init( &actions );
+		posix_spawn_file_actions_adddup2( &actions, pipeFds[ 1 ], STDOUT_FILENO );
+		posix_spawn_file_actions_addclose( &actions, pipeFds[ 0 ] );
+		pid_t pid = 0;
+		const int spawned = posix_spawn( &pid, self.c_str(), &actions, nullptr, argv.data(), *_NSGetEnviron() );
+		posix_spawn_file_actions_destroy( &actions );
+		close( pipeFds[ 1 ] );
+		char buffer[ 512 ];
+		ssize_t got = 0;
+		while( spawned == 0 && ( got = read( pipeFds[ 0 ], buffer, sizeof( buffer ) ) ) > 0 )
+			out.append( buffer, static_cast< size_t >( got ) );
+		close( pipeFds[ 0 ] );
+		int status = 0;
+		if( spawned == 0 )
+			waitpid( pid, &status, 0 );
+	}
+	double firstUs = -1.0, secondUs = -1.0;
+	int afterConstruct = -1, afterInit = -1, logged = -1;
+	double heapKiB = -1.0;
+	const size_t at = out.find( "construct first_us=" );
+	const bool parsed = at != std::string::npos
+	                    && std::sscanf( out.c_str() + at, "construct first_us=%lf second_us=%lf dir_after_construct=%d dir_after_init=%d logged=%d heap_kib=%lf",
+	                                    &firstUs, &secondUs, &afterConstruct, &afterInit, &logged, &heapKiB )
+	                           == 6;
+	Check( parsed && firstUs >= 0.0 && firstUs < 1000.0 && secondUs < 1000.0,
+	       fmt( "the process's first constructor %.1f us, its second %.1f us (each must be under 1000)", firstUs, secondUs ) );
+	//The heap the first constructor keeps: the parameter table and the
+	//menu's labels, tens of KiB. v0.1.2 made earshot's engine here (its rings,
+	//FFTs and analysers, several MiB, half a millisecond); it is now made on
+	//the first frame that needs it.
+	Check( parsed && heapKiB < 256.0, fmt( "the first constructor keeps %.1f KiB of heap (allowed 256: no audio engine, no big buffers)", heapKiB ) );
+	Check( parsed && afterConstruct == 0, fmt( "no log folder after the constructors (found: %d)", afterConstruct ) );
+	Check( parsed && afterInit == 1 && logged == 1,
+	       fmt( "diag::init made the folder (%d) and wrote 'plugin loaded' into it (%d), the path holding ' and \" ", afterInit, logged ) );
+	std::error_code ignored;
+	std::filesystem::remove_all( base, ignored );
+	return Verdict();
+}
+
 int runCoreaudio( const Perturb& perturb )
 {
 	std::printf( "\n=== coreaudio: a child matest under an interposer (tools/matest/audiospy.c) counting audio-framework dlopens, 'Audio*' dlsyms "
@@ -144,17 +246,210 @@ int runCoreaudio( const Perturb& perturb )
 //===========================================================================
 // --glstate: the GL state the host hands over is the state it gets back.
 //===========================================================================
+/// What a host can have bound when it calls in: every one of it its own, not
+/// 0, so a plugin that "restores" by resetting to 0 is caught.
+struct HostGL
+{
+	GLuint array = 0, buffer = 0, program = 0, readFBO = 0, readTexture = 0, renderbuffer = 0;
+	GLuint textures[ 3 ] = {};
+
+	HostGL()
+	{
+		glGenVertexArrays( 1, &array );
+		glGenBuffers( 1, &buffer );
+		const char* vs = "#version 410 core\nvoid main() { gl_Position = vec4( 0.0 ); }\n";
+		const char* fs = "#version 410 core\nout vec4 c;\nvoid main() { c = vec4( 1.0 ); }\n";
+		GLuint v = glCreateShader( GL_VERTEX_SHADER ), f = glCreateShader( GL_FRAGMENT_SHADER );
+		glShaderSource( v, 1, &vs, nullptr );
+		glShaderSource( f, 1, &fs, nullptr );
+		glCompileShader( v );
+		glCompileShader( f );
+		program = glCreateProgram();
+		glAttachShader( program, v );
+		glAttachShader( program, f );
+		glLinkProgram( program );
+		glDeleteShader( v );
+		glDeleteShader( f );
+		glGenTextures( 3, textures );
+		for( GLuint tex : textures )
+		{
+			glBindTexture( GL_TEXTURE_2D, tex );
+			glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr );
+		}
+		readTexture = makeTexture( 8, 8, nullptr );
+		glGenFramebuffers( 1, &readFBO );
+		glBindFramebuffer( GL_FRAMEBUFFER, readFBO );
+		glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, readTexture, 0 );
+		glGenRenderbuffers( 1, &renderbuffer );
+		glBindRenderbuffer( GL_RENDERBUFFER, renderbuffer );
+		glRenderbufferStorage( GL_RENDERBUFFER, GL_RGBA8, 4, 4 );
+		glBindRenderbuffer( GL_RENDERBUFFER, 0 );
+		glBindTexture( GL_TEXTURE_2D, 0 );
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	}
+	~HostGL()
+	{
+		Clear();
+		glDeleteVertexArrays( 1, &array );
+		glDeleteBuffers( 1, &buffer );
+		glDeleteProgram( program );
+		glDeleteTextures( 3, textures );
+		glDeleteTextures( 1, &readTexture );
+		glDeleteFramebuffers( 1, &readFBO );
+		glDeleteRenderbuffers( 1, &renderbuffer );
+	}
+
+	/// The host's state, dirtied: drawing into `drawFBO`, reading another.
+	void Set( GLuint drawFBO, int w, int h )
+	{
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, drawFBO );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, readFBO );
+		glBindRenderbuffer( GL_RENDERBUFFER, renderbuffer );
+		glViewport( 0, 0, w, h );
+		glBindVertexArray( array );
+		glBindBuffer( GL_ARRAY_BUFFER, buffer );
+		glEnable( GL_BLEND );
+		glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO );
+		glBlendEquationSeparate( GL_FUNC_REVERSE_SUBTRACT, GL_MAX );
+		glClearColor( 0.2f, 0.3f, 0.4f, 0.5f );
+		glEnable( GL_SCISSOR_TEST );
+		glScissor( 0, 0, w, h );
+		glPixelStorei( GL_PACK_ALIGNMENT, 2 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 8 );
+		glPixelStorei( GL_PACK_ROW_LENGTH, 7 );
+		glPixelStorei( GL_UNPACK_ROW_LENGTH, 9 );
+		glUseProgram( program );
+		for( int u = 0; u < 3; ++u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, textures[ u ] );
+		}
+		glActiveTexture( GL_TEXTURE1 );
+	}
+
+	/// Back to defaults, so the rig's own calls are not judged.
+	void Clear()
+	{
+		glUseProgram( 0 );
+		for( int u = 0; u < 8; ++u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+		glActiveTexture( GL_TEXTURE0 );
+		glBindVertexArray( 0 );
+		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		glBindRenderbuffer( GL_RENDERBUFFER, 0 );
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+		glDisable( GL_SCISSOR_TEST );
+		glDisable( GL_BLEND );
+		glBlendEquation( GL_FUNC_ADD );
+		glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_PACK_ROW_LENGTH, 0 );
+		glPixelStorei( GL_UNPACK_ROW_LENGTH, 0 );
+	}
+
+	/// Each piece of state that is not what Set() left, by name, into `what`.
+	int Compare( GLuint drawFBO, int w, int h, std::string& what ) const
+	{
+		int problems = 0;
+		auto expect  = [ & ]( bool ok, const char* name ) {
+			if( !ok )
+			{
+				++problems;
+				if( what.find( name ) == std::string::npos )
+					what += std::string( " " ) + name;
+			}
+		};
+		GLint viewport[ 4 ] = {}, a = 0, b = 0, prog = 0, unit = 0, draw = 0, read = 0, rb = 0, src = 0, dst = 0, eqRGB = 0, eqA = 0;
+		GLint pack = 0, unpack = 0, packRow = 0, unpackRow = 0;
+		GLfloat clear[ 4 ]  = {};
+		GLboolean mask[ 4 ] = {};
+		glGetIntegerv( GL_VIEWPORT, viewport );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &a );
+		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &b );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &prog );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &unit );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &draw );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &read );
+		glGetIntegerv( GL_RENDERBUFFER_BINDING, &rb );
+		glGetIntegerv( GL_BLEND_SRC_RGB, &src );
+		glGetIntegerv( GL_BLEND_DST_RGB, &dst );
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &eqRGB );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &eqA );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &pack );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpack );
+		glGetIntegerv( GL_PACK_ROW_LENGTH, &packRow );
+		glGetIntegerv( GL_UNPACK_ROW_LENGTH, &unpackRow );
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, clear );
+		glGetBooleanv( GL_COLOR_WRITEMASK, mask );
+		expect( viewport[ 0 ] == 0 && viewport[ 1 ] == 0 && viewport[ 2 ] == w && viewport[ 3 ] == h, "viewport" );
+		expect( a == static_cast< GLint >( array ), "vertex-array" );
+		expect( b == static_cast< GLint >( buffer ), "array-buffer" );
+		expect( prog == static_cast< GLint >( program ), "program" );
+		expect( unit == GL_TEXTURE1, "active-unit" );
+		expect( draw == static_cast< GLint >( drawFBO ), "draw-framebuffer" );
+		expect( read == static_cast< GLint >( readFBO ), "read-framebuffer" );
+		expect( rb == static_cast< GLint >( renderbuffer ), "renderbuffer" );
+		expect( glIsEnabled( GL_BLEND ) && src == GL_SRC_ALPHA && dst == GL_ONE_MINUS_SRC_ALPHA, "blend" );
+		expect( eqRGB == GL_FUNC_REVERSE_SUBTRACT && eqA == GL_MAX, "blend-equation" );
+		expect( glIsEnabled( GL_SCISSOR_TEST ), "scissor" );
+		expect( clear[ 0 ] == 0.2f && clear[ 1 ] == 0.3f && clear[ 2 ] == 0.4f && clear[ 3 ] == 0.5f, "clear-colour" );
+		expect( mask[ 0 ] && mask[ 1 ] && mask[ 2 ] && mask[ 3 ], "colour-mask" );
+		expect( pack == 2 && unpack == 8 && packRow == 7 && unpackRow == 9, "pixel-store" );
+		for( int u = 0; u < 8; ++u )
+		{
+			GLint bound = 0;
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &bound );
+			expect( bound == ( u < 3 ? static_cast< GLint >( textures[ u ] ) : 0 ), "texture-unit" );
+		}
+		glActiveTexture( static_cast< GLenum >( unit ) );
+		return problems;
+	}
+};
+
 int runGlstate( const Perturb& perturb )
 {
-	std::printf( "\n=== glstate: the GL state the host hands over is the state it gets back, through drops, strokes, a bake, Paper and a resize\n" );
+	std::printf( "\n=== glstate: the GL state the host hands over (its own program, three textures, vertex array, read and draw framebuffers, "
+	             "renderbuffer, blend function and equation, pixel store) is the state it gets back: from InitGL, from DeInitGL, and from every "
+	             "frame through drops, strokes, a bake, Paper and a resize\n" );
+	HostGL host;
+	GLuint hostFBO = 0, hostTexture = makeTexture( 64, 36, nullptr );
+	glGenFramebuffers( 1, &hostFBO );
+	glBindFramebuffer( GL_FRAMEBUFFER, hostFBO );
+	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, hostTexture, 0 );
+	glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	//InitGL and DeInitGL on their own instance: compiling four programs and
+	//building the quad through ffglex, then freeing them.
+	{
+		MarblingPlugin plugin;
+		plugin.SetHooksForTest( perturb.hooks, perturb.cpuHooks );
+		FFGLViewportStruct viewport = {};
+		viewport.width              = 64;
+		viewport.height             = 36;
+		std::string what;
+		host.Set( hostFBO, 64, 36 );
+		const bool inited = plugin.InitGL( &viewport ) == FF_SUCCESS;
+		const int initProblems = host.Compare( hostFBO, 64, 36, what );
+		host.Clear();
+		Check( inited && initProblems == 0, fmt( "InitGL: %d wrong:%s", initProblems, what.empty() ? " none" : what.c_str() ) );
+		what.clear();
+		host.Set( hostFBO, 64, 36 );
+		plugin.DeInitGL();
+		const int deinitProblems = host.Compare( hostFBO, 64, 36, what );
+		host.Clear();
+		Check( deinitProblems == 0, fmt( "DeInitGL: %d wrong:%s", deinitProblems, what.empty() ? " none" : what.c_str() ) );
+	}
+	glDeleteFramebuffers( 1, &hostFBO );
+	glDeleteTextures( 1, &hostTexture );
+
 	Rig rig;
 	if( !startRig( rig, 320, 180, perturb ) )
 		return 1;
 	rig.plugin.SetBakeEveryTriggerForTest( true );
 	rig.Set( PT_SPEED, ParamFromStrokeSeconds( 0.1 ) );
-	GLuint hostArray = 0, hostBuffer = 0;
-	glGenVertexArrays( 1, &hostArray );
-	glGenBuffers( 1, &hostBuffer );
 	int problems = 0, bakes = 0;
 	std::string what;
 	for( int frame = 0; frame < 80; ++frame )
@@ -166,72 +461,17 @@ int runGlstate( const Perturb& perturb )
 		rig.Set( PT_PAPER, frame == 50 ? 1.0f : 0.0f );
 		rig.Set( PT_MIX, frame % 7 == 3 ? 0.0f : 1.0f );
 		const int w = rig.width, h = rig.height;
-		glBindFramebuffer( GL_FRAMEBUFFER, rig.outputFBO );
-		glViewport( 0, 0, w, h );
-		glBindVertexArray( hostArray );
-		glBindBuffer( GL_ARRAY_BUFFER, hostBuffer );
-		glEnable( GL_BLEND );
-		glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ZERO );
-		glClearColor( 0.2f, 0.3f, 0.4f, 0.5f );
-		glEnable( GL_SCISSOR_TEST );
-		glScissor( 0, 0, w, h );
-		glActiveTexture( GL_TEXTURE0 );
-		glUseProgram( 0 );
-		if( rig.plugin.ProcessOpenGL( &rig.process ) != FF_SUCCESS )
-			return 1;
+		host.Set( rig.outputFBO, w, h );
+		const bool ok = rig.plugin.ProcessOpenGL( &rig.process ) == FF_SUCCESS;
 		bakes = rig.plugin.LastFrame().bakesTotal;
-		GLint viewport[ 4 ] = {}, array = 0, buffer = 0, program = 0, unit = 0, fbo = 0, src = 0, dst = 0, unpack = 0;
-		GLfloat clear[ 4 ]  = {};
-		GLboolean mask[ 4 ] = {};
-		glGetIntegerv( GL_VIEWPORT, viewport );
-		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &array );
-		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &buffer );
-		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
-		glGetIntegerv( GL_ACTIVE_TEXTURE, &unit );
-		glGetIntegerv( GL_FRAMEBUFFER_BINDING, &fbo );
-		glGetIntegerv( GL_BLEND_SRC_RGB, &src );
-		glGetIntegerv( GL_BLEND_DST_RGB, &dst );
-		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpack );
-		glGetFloatv( GL_COLOR_CLEAR_VALUE, clear );
-		glGetBooleanv( GL_COLOR_WRITEMASK, mask );
-		auto expect = [ & ]( bool ok, const char* name ) {
-			if( !ok )
-			{
-				++problems;
-				if( what.find( name ) == std::string::npos )
-					what += std::string( " " ) + name;
-			}
-		};
-		expect( viewport[ 0 ] == 0 && viewport[ 1 ] == 0 && viewport[ 2 ] == w && viewport[ 3 ] == h, "viewport" );
-		expect( array == static_cast< GLint >( hostArray ), "vertex-array" );
-		expect( buffer == static_cast< GLint >( hostBuffer ), "array-buffer" );
-		expect( program == 0, "program" );
-		expect( unit == GL_TEXTURE0, "active-unit" );
-		expect( fbo == static_cast< GLint >( rig.outputFBO ), "framebuffer" );
-		expect( glIsEnabled( GL_BLEND ) && src == GL_SRC_ALPHA && dst == GL_ONE_MINUS_SRC_ALPHA, "blend" );
-		expect( glIsEnabled( GL_SCISSOR_TEST ), "scissor" );
-		expect( clear[ 0 ] == 0.2f && clear[ 1 ] == 0.3f && clear[ 2 ] == 0.4f && clear[ 3 ] == 0.5f, "clear-colour" );
-		expect( mask[ 0 ] && mask[ 1 ] && mask[ 2 ] && mask[ 3 ], "colour-mask" );
-		expect( unpack == 4, "unpack-alignment" );
-		for( int u = 0; u < 8; ++u )
-		{
-			GLint bound = 0;
-			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
-			glGetIntegerv( GL_TEXTURE_BINDING_2D, &bound );
-			expect( bound == 0, "texture-unit" );
-		}
-		glActiveTexture( GL_TEXTURE0 );
-		glUseProgram( 0 );
-		glDisable( GL_SCISSOR_TEST );
-		glDisable( GL_BLEND );
+		problems += host.Compare( rig.outputFBO, w, h, what );
+		host.Clear();
+		if( !ok )
+			return 1;
 	}
-	glBindVertexArray( 0 );
-	glBindBuffer( GL_ARRAY_BUFFER, 0 );
-	glDeleteVertexArrays( 1, &hostArray );
-	glDeleteBuffers( 1, &hostBuffer );
 	Check( problems == 0 && bakes > 0,
-	       fmt( "80 frames, %d bakes: viewport, vertex array, array buffer, program, active unit, framebuffer, blend, scissor, clear colour, colour "
-	            "mask, unpack alignment, eight texture units (%d wrong:%s)",
+	       fmt( "80 frames, %d bakes: viewport, vertex array, array buffer, program, active unit, draw and read framebuffers, renderbuffer, blend "
+	            "function and equation, scissor, clear colour, colour mask, pixel store, eight texture units (%d wrong:%s)",
 	            bakes, problems, what.empty() ? " none" : what.c_str() ) );
 	return Verdict();
 }

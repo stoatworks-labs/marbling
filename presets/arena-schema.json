@@ -1,0 +1,93 @@
+{
+  "SW Marbling": {
+    "uid": "MA01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Pattern",
+        "type": "choice",
+        "options": [
+          "Stone",
+          "Suminagashi",
+          "Gelgit",
+          "Chevron",
+          "Nonpareil",
+          "Bouquet",
+          "French Curl"
+        ],
+        "default": "Nonpareil",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0
+        ],
+        "default_value": 4.0
+      },
+      {
+        "name": "Auto Paper",
+        "type": "bool",
+        "default": true
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      },
+      {
+        "name": "Trigger On",
+        "type": "kept"
+      },
+      {
+        "name": "Audio Input",
+        "type": "kept"
+      },
+      {
+        "name": "Audio",
+        "type": "kept"
+      },
+      {
+        "name": "Drop Size",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6460148096084595
+      },
+      {
+        "name": "Drop Rate",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.2857142984867096
+      },
+      {
+        "name": "Tine Spacing",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.3802112340927124
+      },
+      {
+        "name": "Depth",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5924099087715149
+      },
+      {
+        "name": "Speed",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.40189599990844727
+      }
+    ]
+  }
+}

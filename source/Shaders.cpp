@@ -29,8 +29,9 @@ const int kHookCompressible  = 1;
 const int kHookPushExponent  = 2;
 const int kHookFoldSpacing   = 4;
 const int kHookNearestMap    = 8;
-const int kHookNoPremultiply = 16;
+const int kHookUnclampedClip = 16;
 const int kHookBlendInk      = 32;
+const int kHookStraightAlpha = 64;
 
 uniform int Hooks;
 uniform ivec4 Viewport;//the target: x, y, width, height
@@ -97,11 +98,15 @@ int mirrorIndex( int i, int n )
 	return m < n ? m : p - 1 - m;
 }
 
-//The clip, premultiplied, clamped: nothing under alpha 0 can show.
+//The clip, clamped. An effect's input is premultiplied in Resolume, so it is
+//read as it comes; its colour is held to its alpha, so nothing under alpha 0
+//can show (a premultiplied texel never has more).
 vec4 clipTexel( ivec2 t )
 {
 	vec4 c = clamp( texelFetch( InputTexture, ivec2( mirrorIndex( t.x, InputSize.x ), mirrorIndex( t.y, InputSize.y ) ), 0 ), 0.0, 1.0 );
-	return hook( kHookNoPremultiply ) ? c : vec4( c.rgb * c.a, c.a );
+	if( !hook( kHookUnclampedClip ) )
+		c.rgb = min( c.rgb, vec3( c.a ) );
+	return hook( kHookStraightAlpha ) ? vec4( c.rgb * c.a, c.a ) : c;
 }
 
 //The clip at Q (centred px of the output raster), bilinear by hand on the
@@ -304,11 +309,16 @@ void main()
 		}
 	}
 	//The premultiplied Mix: alpha is ink density, and nothing under a
-	//transparent pixel shows at any Mix.
-	vec4 s     = clamp( raw, 0.0, 1.0 );
-	vec4 srcP  = hook( kHookNoPremultiply ) ? s : vec4( s.rgb * s.a, s.a );
-	vec4 o     = mix( srcP, ink, clamp( MixAmount, 0.0, 1.0 ) );
-	fragColour = o.a > 0.0 ? vec4( o.rgb / o.a, o.a ) : vec4( 0.0 );
+	//transparent pixel shows at any Mix. In premultiplied and out
+	//premultiplied, as Resolume hands an effect its frame and reads it back.
+	vec4 s = clamp( raw, 0.0, 1.0 );
+	if( !hook( kHookUnclampedClip ) )
+		s.rgb = min( s.rgb, vec3( s.a ) );
+	vec4 srcP = hook( kHookStraightAlpha ) ? vec4( s.rgb * s.a, s.a ) : s;
+	vec4 o    = mix( srcP, ink, clamp( MixAmount, 0.0, 1.0 ) );
+	if( hook( kHookStraightAlpha ) )
+		o = o.a > 0.0 ? vec4( o.rgb / o.a, o.a ) : vec4( 0.0 );
+	fragColour = o;
 }
 )";
 

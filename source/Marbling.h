@@ -10,6 +10,7 @@
 
 #include "StoatworksAboutParams.h"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <vector>
@@ -26,10 +27,11 @@ enum CpuHook : int
 	kCpuIgnorePaper   = 1 << 3,///< Paper does nothing
 	kCpuIgnoreGate    = 1 << 4,///< the device menu listed and Audio Input applied whatever Trigger On says
 	kCpuNoBake        = 1 << 5,///< nothing is ever baked: ops pile up past what the shader traces
-	kCpuLeakState     = 1 << 6,///< the display pass leaves its program and textures bound
+	kCpuLeakState     = 1 << 6,///< v0.1.2's GL guard: ProcessOpenGL only, its old fields only (program, textures, read FBO, pixel store, blend equation unguarded)
 	kCpuIgnoreHostRate = 1 << 7,///< the host's sample rate never reaches earshot's host-bin law
 	kCpuHostCentreOnly = 1 << 8,///< each host bin filed whole under the band holding its centre (earshot 8124191's rule)
-	kCpuNoMerge        = 1 << 9 ///< every band's onset a trigger of its own, none merged
+	kCpuNoMerge        = 1 << 9,///< every band's onset a trigger of its own, none merged
+	kCpuStepPerCall    = 1 << 10 ///< no repeat guard, and a call at the same host time steps the clock by the last step
 };
 
 struct TriggerRecord
@@ -136,6 +138,7 @@ private:
 	void uniform( const ffglex::FFGLShader& shader, const char* name, int v );
 	void uniform( const ffglex::FFGLShader& shader, const char* name, float v );
 	std::vector< std::pair< std::pair< GLuint, const char* >, GLint > > uniformCache;
+	std::array< float, static_cast< size_t >( kMaxOps ) * 4 > opA {}, opB {}, opC {};///< uploadOps' staging
 
 	const std::vector< unsigned int >& hostOrder;
 	float params[ PT_COUNT ] = {};
@@ -178,6 +181,9 @@ private:
 	//million ms, where a float resolves 0.03 s and a double's sum of frame
 	//steps would still drift; differences of rounded microseconds do not.
 	double hostTime     = -1.0;
+	double lastHostTime = -1.0;///< the last non-repeat draw's (the repeat guard)
+	int repeatRun       = 0;   ///< repeats in a row
+	int64_t lastStepUs  = 0;   ///< the negative control's step
 	int64_t nowUs       = 0;
 	int64_t lastNowUs   = INT64_MIN;
 	int64_t clockUs     = 0;///< the plugin's own: sum of clamped steps

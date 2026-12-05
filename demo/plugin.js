@@ -34,8 +34,8 @@
  *     SetFloatParameter, SetTime, SetBeatInfo and ProcessOpenGL, as
  *     tools/matest's Rig does. The plugin draws into a framebuffer of the
  *     page's (the host's, as Resolume's is), and the page copies that to the
- *     canvas, premultiplying it on the way (the plugin's output is straight
- *     colour with alpha; the canvas is premultiplied).
+ *     canvas as it is (the plugin's output is premultiplied, as Resolume
+ *     reads an effect's, and so is the canvas).
  *   - **The audio.** No device: the page never asks for a microphone and never
  *     lists an input. It feeds the plugin as its harness does, through
  *     earshot's feed() (AudioInput::Feed, the path a device's samples take
@@ -490,9 +490,9 @@ function hostValue(d, v) {
 }
 
 // The page's copy of the plugin's framebuffer to the canvas: the plugin's
-// output is straight colour with alpha (a clear drop is alpha 0), the canvas
-// is premultiplied, so it is premultiplied here, texel for texel. This is the
-// page's GLSL, not the plugin's.
+// output is premultiplied (a clear drop is alpha 0), as Resolume reads an
+// effect's, and so is the canvas, so it is copied texel for texel. This is
+// the page's GLSL, not the plugin's.
 const PRESENT_VERTEX = `#version 300 es
 void main()
 {
@@ -506,8 +506,7 @@ uniform sampler2D Host;
 out vec4 fragColor;
 void main()
 {
-	vec4 c = texelFetch( Host, ivec2( gl_FragCoord.xy ), 0 );
-	fragColor = vec4( c.rgb * c.a, c.a );
+	fragColor = texelFetch( Host, ivec2( gl_FragCoord.xy ), 0 );
 }
 `;
 
@@ -834,11 +833,11 @@ const DIFFERENCES = [
   'Every change of audio is a new instance from time 0, as Restart is: a fresh sheet, and the track from its start.',
   'The GLSL is the plugin’s: demo/shaders.js is spliced from source/Shaders.cpp, with the order Assemble() and InitGL join the pieces in, and the repository’s verify script fails if a character differs, if a uniform is set by a call its GLSL type does not take, or if one is never set. At start-up the page also requires each of the five stages the compiled plugin hands to glShaderSource to equal its copy, and refuses to compile anything else. The kit’s port() then changes the version line, adds the ES precision defaults and drops the word precise from the two declarations in sinSeries that carry it (GLSL ES 3.00 has no precise; it asks the compiler not to reassociate the angle’s range reduction, and without it a compiler may, in the last bits), and the page checks it changed nothing else. GL is emscripten’s WebGL2 library on this page’s context, not a GL 4.1 driver, and four entry points are the page’s (demo/wasm/gl_shim.cpp): glShaderSource, for that check and port, and glEnable, glDisable and glIsEnabled, because GL_PROGRAM_POINT_SIZE — state the plugin saves and restores each frame, as a plugin in Resolume must — does not exist in WebGL2. It reads as off here; the plugin draws no points.',
   'The palette and the two backward maps are RGBA32F render targets, as in the plugin, which WebGL2 renders into only with EXT_color_buffer_float: the page stops without it rather than fall back to 8 bits. They are read with texelFetch, so no float filtering is needed, and the plugin reads nothing back from the GPU.',
-  'The plugin draws into a framebuffer of the page’s, as a host’s, and the page copies it to the canvas, premultiplying on the way: the plugin’s output is straight colour with alpha, and Suminagashi’s clear drops are alpha 0, which shows the backdrop. That copy is the page’s GLSL, not the plugin’s.',
+  'The plugin draws into a framebuffer of the page’s, as a host’s, and the page copies it to the canvas as it is: the plugin’s output is premultiplied, as Resolume reads an effect’s, and Suminagashi’s clear drops are alpha 0, which shows the backdrop. That copy is the page’s GLSL, not the plugin’s.',
   'The clock is the page’s: seconds from frame deltas, capped at a tenth of a second a frame, handed to SetTime, and the audio is fed up to it. The plugin votes against the wall clock on whether those are seconds or milliseconds; so that a paused page stands still, each new instance — page load, a change of audio and Restart — is handed five frames about a millisecond apart before the first one shown, which settles the vote, with nothing fed during them. The plugin’s clock then runs a few milliseconds ahead of the page’s (about 5 ms in headless Chrome on a Mac); every drop and stroke is timed from it, so the picture does not move by it. Paused, a moved control redraws the frame without feeding or moving anything. A Trigger pressed while paused lays its drop with no size yet, and it grows when the clock moves. Step advances the clock 1/60 s.',
   'A frame here is one of the display’s refreshes (60 or 120 a second, and whenever the browser gets round to it), not Resolume’s output frame. The plugin times every trigger inside the frame and every stroke on its own clock; its harness measures 24, 60 and 144 fps giving the same picture.',
   'WebAssembly is not the Mac’s arm64. It has no fused multiply-add, and its sqrt, exp and sin are musl’s, not Apple’s, so the op list’s doubles can differ from the plugin built for a Mac in the last digits (the drops’ places are PCG hashes, integer arithmetic, and cannot), and earshot’s analysis of the same audio can place an onset differently in the last digits. What reaches the GPU is the ops as float, as in the plugin, rasterised by this browser’s GPU, not the Mac’s.',
-  'The clip is matest’s colour card, drawn in the page into an 8-bit texture, or one of the kit’s generated clips, or your own image or video. The kit hands over premultiplied colour, and the plugin premultiplies its input itself; the page’s clips are all opaque, which is why the kit’s shape-on-transparency clip is not among them, and an image of your own with transparency would be premultiplied twice at its edges. In Arena the effect gets the composition’s own frame; here its whole texture is used, unpadded.',
+  'The clip is matest’s colour card, drawn in the page into an 8-bit texture, or one of the kit’s generated clips, or your own image or video. The kit hands over premultiplied colour, which is what the plugin reads (Resolume hands an effect premultiplied colour too); the page’s clips are all opaque. In Arena the effect gets the composition’s own frame; here its whole texture is used, unpadded.',
   'The photosensitivity note at the top is the page’s, not the plugin’s; in embed mode (?embed=1, the output as a video source) it is not shown. No default was changed for it. The About block (a credit line and its buttons) is declared by the plugin and left off this panel.',
   'Nothing here is measured against Resolume: this page is checked against the plugin’s harness, not against Arena. The plugin’s release checks loaded it into Arena, on a Mac and on Windows, and drove its controls there; Onsets on Resolume’s own FFT triggered its drops there, on the Mac, with a demo drum loop playing (from v0.1.1 the lowest band, 40–160 Hz, fires on the kicks too), and the plugin has never opened a live audio device. Its harness, matest, drives the same class headlessly on a synthetic clock, and reads every claim out of the rendered picture: areas through six stacked tools kept to 2.1e-4, a drop’s displacement within 2.8e-4 px of the closed form, a comb drawn back restoring every pixel to 9.8e-4 px, and 24 wrong models and 27 one-character mutants caught. That harness, not this page, is the reason to believe the ink. The patterns’ depths and the drops’ sizes are chosen; no source gives them as fractions of a tray.',
 ];
@@ -864,9 +863,7 @@ mounted = mountDemo({
   // partly transparent: show what is under.
   showBackdrop: true,
 
-  // All opaque: the kit's 'alpha' clip is left out because the kit's
-  // premultiplied colour is premultiplied again by the plugin (see the notes
-  // at the foot).
+  // All opaque.
   sources: ['card', 'scene', 'bars', 'grid', 'detail', 'spot', 'ramp'],
 
   params: PARAMS,

@@ -81,7 +81,9 @@ SDK_SOURCES="ffgl/FFGLPluginManager ffgl/FFGLPluginSDK ffgl/FFGLLog ffglex/FFGLS
 # under source/ must be added to PLUGIN_SOURCES (or this line), not left out.
 for file in source/*.cpp; do
 	name="$( basename "$file" .cpp )"
-	[[ "$name" == EffectPlugin || " $PLUGIN_SOURCES " == *" $name "* ]] \
+	# ArenaPresets writes Resolume's preset folder; the page has none, and
+	# Marbling.cpp skips the call under __EMSCRIPTEN__.
+	[[ "$name" == EffectPlugin || "$name" == ArenaPresets || " $PLUGIN_SOURCES " == *" $name "* ]] \
 		|| { echo "source/$name.cpp is not in PLUGIN_SOURCES -- add it, or say why it is left out" >&2; exit 1; }
 done
 # And every earshot source but the two miniaudio files, so a new one in a new

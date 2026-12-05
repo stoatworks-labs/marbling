@@ -90,6 +90,11 @@ public:
 	/// Analyse this frame. `hostSeconds` is the plugin's clock.
 	const earshot::Frame& Update( double hostSeconds, const float* bins, int binCount );
 	const earshot::Frame& Frame() const;
+	/// Whether earshot's engine has been made (the --construct check).
+	bool EngineMadeForTest() const
+	{
+		return engine != nullptr;
+	}
 	bool Open() const
 	{
 		return !applied.empty();
@@ -105,7 +110,13 @@ public:
 	double HostRateForTest() const;
 
 private:
+	/// earshot's engine, made on first use from the frame, never in the
+	/// constructor: its rings, FFTs and analysers are about half a millisecond
+	/// of allocation, and Arena deletes a slow prototype mid-instantiateGL
+	/// (the fleet's constructor rule).
+	earshot::Engine& Engine();
 	std::unique_ptr< earshot::Engine > engine;
+	BackendFactory factory = nullptr;///< the harness's, as it stood at construction
 	std::vector< DeviceSlot > slots;
 	std::map< float, std::string > seen;///< every device key met, and its name
 	float wanted        = 0.0f;

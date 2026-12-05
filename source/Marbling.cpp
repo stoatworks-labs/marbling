@@ -1,5 +1,7 @@
 #include "Marbling.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 
@@ -11,6 +13,7 @@
 #include <chrono>
 #include <climits>
 #include <cmath>
+#include <optional>
 #include <string>
 
 using namespace ffglex;
@@ -32,6 +35,11 @@ constexpr int kMaxOpsPerTrigger = 12;
 /// Under Onsets, a log line of the onsets by band every this many seconds of
 /// the plugin's clock (none when nothing fired).
 constexpr int64_t kOnsetLogUs = 30000000;
+/// The fleet's repeat guard: a draw whose host time moved by less than this
+/// (and not backward) is a repeat of the last, while no more than
+/// kMaxRepeats have come in a row.
+constexpr double kRepeatSeconds = 0.0005;
+constexpr int kMaxRepeats       = 8;
 
 double wallSeconds()
 {
@@ -58,6 +66,18 @@ void discardTarget()
 static_assert( PT_COUNT - PT_ABOUT_TEXT == stoatworks::about::kParamCount, "the About run no longer matches StoatworksAbout.h" );
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+[[maybe_unused]] void presetLog( const std::string& message )
+{
+	marbling::diag::init();
+	marbling::diag::info( message );
+}
+} // namespace
+
 MarblingPlugin::MarblingPlugin() :
 	hostOrder( HostOrder() )
 {
@@ -112,6 +132,12 @@ MarblingPlugin::MarblingPlugin() :
 	}
 	for( FFUInt32 i = PT_ABOUT_TEXT; i < PT_COUNT; ++i )
 		SetParamGroup( i, "About" );
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+#if !defined( __EMSCRIPTEN__ ) // the browser demo has no preset folder
+	stoatworks::arena_presets::installBundled( &presetLog );
+#endif
 }
 
 //---------------------------------------------------------------------------
@@ -138,6 +164,11 @@ void MarblingPlugin::uniform( const FFGLShader& shader, const char* name, float 
 //---------------------------------------------------------------------------
 FFResult MarblingPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//Compiling through ffglex and building the quad leave the vertex array,
+	//the array buffer and the program at 0: the host's are put back.
+	std::optional< ScopedGLState > restore;
+	if( !( cpuHooks & kCpuLeakState ) )
+		restore.emplace();
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) );
@@ -437,7 +468,13 @@ void MarblingPlugin::uploadOps( const FFGLShader& shader, int count, int forceCo
 {
 	const auto& ops = bath.Ops();
 	count           = std::min( { count, static_cast< int >( ops.size() ), kMaxOps } );
-	std::vector< float > a( static_cast< size_t >( kMaxOps ) * 4, 0.0f ), b( a.size(), 0.0f ), c( a.size(), 0.0f );
+	//The plugin's own arrays, not three vectors a pass: no heap per frame.
+	auto& a = opA;
+	auto& b = opB;
+	auto& c = opC;
+	a.fill( 0.0f );
+	b.fill( 0.0f );
+	c.fill( 0.0f );
 	const double H   = static_cast< double >( height );
 	const double now = static_cast< double >( frame.clockUs ) * 1e-6;
 	for( int k = 0; k < count; ++k )
@@ -590,8 +627,6 @@ void MarblingPlugin::display( const FFGLTextureStruct* input, const GLint* hostV
 	uploadOps( displayShader, kMaxOps, 0, height );
 	uniform( displayShader, "MixAmount", std::clamp( params[ PT_MIX ], 0.0f, 1.0f ) );
 	quad.Draw();
-	if( cpuHooks & kCpuLeakState )
-		return;//the negative control: the program and three textures left bound
 	unbindTextureUnits( 3 );
 	glActiveTexture( GL_TEXTURE0 );
 	glUseProgram( 0 );
@@ -605,7 +640,7 @@ FFResult MarblingPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	const FFGLTextureStruct* input = pgl->inputTextures[ 0 ];
 
 	//The host's state, put back however this returns.
-	ScopedGLState restore;
+	ScopedGLState restore( ( cpuHooks & kCpuLeakState ) != 0 );
 	const GLint* hostViewport = restore.saved.viewport;
 	glDisable( GL_BLEND );
 	glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
@@ -618,22 +653,48 @@ FFResult MarblingPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	// The clock: the plugin's own, the sum of the host's steps (each at most
 	// 0.1 s), in integer microseconds.
 	//---------------------------------------------------------------------
-	UpdateClock();
-	int64_t stepUs = 0;
-	if( lastNowUs != INT64_MIN && !settledJump )
-		stepUs = std::clamp< int64_t >( nowUs - lastNowUs, 0, kMaxStepUs );
-	settledJump = false;
-	lastNowUs   = nowUs;
-	const int64_t frameStartUs = clockUs;
-	clockUs += stepUs;
-	frame.clockUs = clockUs;
+	// Resolume draws each instant two or more times (preview, output,
+	// thumbnails) with SetTime repeating the time (the fleet's repeat guard).
+	// A repeat draws the bath as it stands: no clock vote, no step, no
+	// triggers, and no audio read, so a device's onsets that arrive meanwhile
+	// wait for the next frame and are placed inside it, not stamped at this
+	// one's end. More than kMaxRepeats in a row is a stopped clock: every
+	// call counts again.
+	//---------------------------------------------------------------------
+	bool repeat = false;
+	if( hostTime >= 0.0 && lastHostTime >= 0.0 && !( cpuHooks & kCpuStepPerCall ) )
+	{
+		const double moved = ( hostTime - lastHostTime ) * ( clockScale != 0.0 ? clockScale : 1.0 );
+		if( moved >= 0.0 && moved < kRepeatSeconds )
+			repeat = ++repeatRun <= kMaxRepeats;
+		if( !repeat )
+			repeatRun = 0;
+	}
+	if( !repeat )
+	{
+		lastHostTime = hostTime;
+		UpdateClock();
+		int64_t stepUs = 0;
+		if( lastNowUs != INT64_MIN && !settledJump )
+			stepUs = std::clamp< int64_t >( nowUs - lastNowUs, 0, kMaxStepUs );
+		//The negative control: a clock stepped per call, a repeat included.
+		if( ( cpuHooks & kCpuStepPerCall ) && stepUs == 0 && nowUs == lastNowUs )
+			stepUs = lastStepUs;
+		if( stepUs > 0 )
+			lastStepUs = stepUs;
+		settledJump = false;
+		lastNowUs   = nowUs;
+		const int64_t frameStartUs = clockUs;
+		clockUs += stepUs;
+		frame.clockUs = clockUs;
 
-	//---------------------------------------------------------------------
-	// Triggers, then the GL: palette, resize, bake, display.
-	//---------------------------------------------------------------------
-	const double aspect = static_cast< double >( width ) / static_cast< double >( height );
-	gatherEvents( frameStartUs, clockUs, aspect );
-	frame.deferred = static_cast< int >( deferred.size() );
+		//-----------------------------------------------------------------
+		// Triggers, then the GL: palette, resize, bake, display.
+		//-----------------------------------------------------------------
+		const double aspect = static_cast< double >( width ) / static_cast< double >( height );
+		gatherEvents( frameStartUs, clockUs, aspect );
+		frame.deferred = static_cast< int >( deferred.size() );
+	}
 
 	if( !palette.Ensure( kMaxOps, 1, GL_RGBA32F, PassBuffer::Sampling::Nearest ) )
 	{
@@ -674,6 +735,9 @@ FFResult MarblingPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 //---------------------------------------------------------------------------
 FFResult MarblingPlugin::DeInitGL()
 {
+	std::optional< ScopedGLState > restore;
+	if( !( cpuHooks & kCpuLeakState ) )
+		restore.emplace();
 	uniformCache.clear();
 	bakeShader.FreeGLResources();
 	resizeShader.FreeGLResources();

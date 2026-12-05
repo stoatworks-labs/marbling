@@ -28,6 +28,7 @@
 #include "Audio.h"
 #include "Bath.h"
 #include "Controls.h"
+#include "Diag.h"
 #include "Marbling.h"
 #include "Shaders.h"
 
@@ -35,8 +36,10 @@
 #include <OpenGL/gl3.h>
 #include <crt_externs.h>
 #include <dlfcn.h>
+#include <malloc/malloc.h>
 #include <mach-o/dyld.h>
 #include <spawn.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <zlib.h>
 
@@ -51,6 +54,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -168,6 +172,8 @@ bool writePng( const std::string& path, int width, int height, const Floats& rgb
 // The context.
 //---------------------------------------------------------------------------
 bool g_software = false;
+/// --repeat N: draws per frame for --out, --film and --pipe.
+int g_repeat = 1;
 
 CGLContextObj createContext()
 {
@@ -386,6 +392,10 @@ struct Rig
 	std::function< double( double ) > audio;///< fed through earshot each frame when set
 	std::function< void( int ) > beforeFrame;
 	double fedUntil = 0.0;
+	/// Draws per frame at the same host time (Resolume draws each instant two
+	/// or more times: preview, output, thumbnails). The audio a device would
+	/// deliver meanwhile is fed before each repeat, repeat/N of a frame on.
+	int repeat = 1;
 
 	ProcessOpenGLStruct process    = {};
 	FFGLTextureStruct inputStruct  = {};
@@ -502,6 +512,35 @@ struct Rig
 			{
 				std::fprintf( stderr, "ProcessOpenGL failed\n" );
 				return false;
+			}
+			for( int r = 1; r < repeat; ++r )
+			{
+				//A device keeps delivering while the host draws the same
+				//instant again: the samples up to a fraction of a frame on.
+				const double ahead = t + static_cast< double >( r ) / static_cast< double >( repeat ) / fps;
+				const int fedFrom  = static_cast< int >( std::llround( fedUntil * kRate ) );
+				const int fedTo    = static_cast< int >( std::llround( ahead * kRate ) );
+				if( audio && fedTo > fedFrom )
+				{
+					std::vector< float > pcm( static_cast< size_t >( fedTo - fedFrom ) * 2 );
+					for( int k = fedFrom; k < fedTo; ++k )
+						pcm[ static_cast< size_t >( k - fedFrom ) * 2 ] = pcm[ static_cast< size_t >( k - fedFrom ) * 2 + 1 ] =
+							static_cast< float >( audio( static_cast< double >( k ) / kRate ) );
+					plugin.AudioForTest().Feed( pcm.data(), fedTo - fedFrom, kRate, 2 );
+					fedUntil = ahead;
+				}
+				if( beatBpm > 0.0 )
+					plugin.SetBeatInfo( static_cast< float >( beatBpm ), static_cast< float >( std::fmod( t * beatBpm / 240.0, 1.0 ) ) );
+				plugin.SetTime( msClock ? t * 1000.0 + timeOffsetMs : t );
+				glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+				glViewport( 0, 0, width, height );
+				glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+				glClear( GL_COLOR_BUFFER_BIT );
+				if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+				{
+					std::fprintf( stderr, "ProcessOpenGL failed (repeat %d)\n", r );
+					return false;
+				}
 			}
 		}
 		return true;
@@ -819,7 +858,8 @@ int runPipe( int width, int height, double fps, const std::string& scriptPath, i
              AudioSource source, double beatBpm )
 {
 	Rig rig;
-	rig.fps = fps;
+	rig.fps    = fps;
+	rig.repeat = g_repeat;
 	if( !rig.Init( width, height ) )
 		return 1;
 	attachAudio( rig, source, beatBpm );
@@ -961,6 +1001,7 @@ int main( int argc, char** argv )
 			             "  --frames N        frames before reading back (default 720: 12 s)\n"
 			             "  --hooks N         shaders::Hook bits on the plain render\n"
 			             "  --fps N           the synthetic clock's rate (default 60)\n"
+			             "  --repeat N        (with --out, --film, --pipe) draw every frame N times at the same host time, as Resolume does\n"
 			             "  --set \"Name=V\"    set a parameter by its display name (an option by its name). Repeatable.\n"
 			             "  --at N \"Name=V\"  (with --out) set it at frame N instead; an event is released the frame after\n"
 			             "  --silent          feed no music (default: the harness's kicks and hats through earshot's feed())\n"
@@ -987,6 +1028,11 @@ int main( int argc, char** argv )
 			mode      = "coreaudio-child";
 			childMode = argv[ ++i ];
 		}
+		else if( argument == "--construct-child" && hasNext )
+		{
+			mode      = "construct-child";
+			childMode = argv[ ++i ];
+		}
 		else if( argument == "--out" && hasNext )
 			outPath = argv[ ++i ];
 		else if( argument == "--hooks" && hasNext )
@@ -997,6 +1043,8 @@ int main( int argc, char** argv )
 			settings.push_back( argv[ ++i ] );
 		else if( argument == "--frames" && hasNext )
 			frames = std::atoi( argv[ ++i ] );
+		else if( argument == "--repeat" && hasNext )
+			g_repeat = std::max( 1, std::atoi( argv[ ++i ] ) );
 		else if( argument == "--fps" && hasNext )
 			fps = std::strtod( argv[ ++i ], nullptr );
 		else if( argument == "--beat" && hasNext )
@@ -1056,6 +1104,11 @@ int main( int argc, char** argv )
 	//A check given --size runs at that raster alone (the software pass).
 	if( sizeGiven )
 		kRasters = { { width, height } };
+
+	//Before anything else in the process makes a plugin: the first
+	//constructor is the one timed.
+	if( mode == "construct-child" )
+		return runConstructChild( childMode );
 
 	if( mode == "list" )
 	{
@@ -1118,7 +1171,8 @@ int main( int argc, char** argv )
 	else
 	{
 		Rig rig;
-		rig.fps = fps;
+		rig.fps    = fps;
+		rig.repeat = g_repeat;
 		Floats clip;
 		if( !clipPath.empty() )
 		{

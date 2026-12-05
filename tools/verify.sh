@@ -186,7 +186,7 @@ step "Checks (this Mac's GPU, 1280x720 and 320x180)"
 # Every claim the README makes. The picture checks run at both rasters
 # themselves; rate, clock, triggers, hostfft and coreaudio measure time and
 # the audio path, and run at 320x180; model, names and cues need no GL context.
-CHECKS="drop rings jacobian ink undo period resample rate clock resize paper alpha triggers hostfft coreaudio glstate robust model names cues"
+CHECKS="drop rings jacobian ink undo period resample rate clock repeats resize paper alpha triggers hostfft coreaudio glstate robust model names cues construct"
 for check in $CHECKS; do
 	if out=$( "$MATEST" --$check 2>&1 ); then
 		printf '   ok   matest --%s: %s checks\n' "$check" "$( printf '%s\n' "$out" | grep -c '^  ok' )"
@@ -279,6 +279,21 @@ echo "ok   2.5 frames in, exactly 2 out; --film 3 is 3; a bad cue, an unknown op
 rm -f "$raw" "$cues" "$out"
 
 #---------------------------------------------------------------------------
+step "Repeat draws"
+#---------------------------------------------------------------------------
+# Resolume draws each instant two or more times (preview, output,
+# thumbnails) at the same host time. Three seconds of the defaults (Onsets on
+# the harness's music, through earshot's feed()) drawn once a frame and three
+# times a frame must be the same bytes; matest --repeats checks the beat and
+# Resolume's FFT too.
+once=$( mktemp ); thrice=$( mktemp )
+"$MATEST" --film 180 --size 160x90 > "$once" 2>/dev/null || fail "--film 180"
+"$MATEST" --film 180 --size 160x90 --repeat 3 > "$thrice" 2>/dev/null || fail "--film 180 --repeat 3"
+cmp -s "$once" "$thrice" || fail "180 frames drawn three times each differ from drawn once"
+echo "ok   180 frames drawn once and three times a frame: the same $( wc -c < "$once" | tr -d ' ' ) bytes"
+rm -f "$once" "$thrice"
+
+#---------------------------------------------------------------------------
 step "Negative controls"
 #---------------------------------------------------------------------------
 # Every check above, against a model that is deliberately wrong, required to
@@ -303,6 +318,22 @@ step "Dead controls"
 #---------------------------------------------------------------------------
 # The only thing that catches a uniform whose name does not match the C++.
 python3 tools/sweep.py --build "$BUILD" || fail "a dead control"
+
+#---------------------------------------------------------------------------
+# Arena presets: the XML compiled into the plugin (presets/arena/**.xml) must be
+# what presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+#---------------------------------------------------------------------------
+step "Arena presets"
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	printf '   ok   presets/arena/**.xml agrees with presets/arena.json\n'
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
 
 #---------------------------------------------------------------------------
 step "Cost"

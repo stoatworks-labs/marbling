@@ -46,7 +46,8 @@ MUTANTS=(
 	"source/Shaders.cpp|vec4( m.xy * Rescale, 0.0, 1.0 )|vec4( m.xy / Rescale, 0.0, 1.0 )|--resize|GLSL: a resize scaling the map's positions the wrong way, * -> /"
 	"source/Shaders.cpp|* ( 1.0 / 16.0 );|* ( 1.0 / 17.0 );|--ink|GLSL: a drop's ink the mean of 16 samples over 17, 6 -> 7"
 	"source/Shaders.cpp|fragColour = vec4( ink.rgb, -1.0 - ink.a );|fragColour = vec4( ink.rgb, -1.0 + ink.a );|--ink|GLSL: the bake's ink marker -1 + a, - -> +"
-	"source/Shaders.cpp|vec4( s.rgb * s.a, s.a )|vec4( s.rgb + s.a, s.a )|--alpha|GLSL: the clip premultiplied by adding its alpha, * -> +"
+	"source/Shaders.cpp|min( s.rgb, vec3( s.a ) );|min( s.rgb, vec3( s.r ) );|--alpha|GLSL: the clip's colour held to its red, not its alpha, a -> r"
+	"source/Shaders.cpp|min( c.rgb, vec3( c.a ) );|min( c.rgb, vec3( c.r ) );|--alpha|GLSL: the sampled clip's colour held to its red, not its alpha, a -> r"
 	"source/Shaders.cpp|if( MixAmount <= 0.0 )|if( MixAmount <= 1.0 )|--alpha|GLSL: Mix 1 returning the clip untouched, 0 -> 1"
 	"source/Bath.cpp|r.push_back( comb( 1, 0, 1, 0 ) );|r.push_back( comb( 1, 0, 2, 0 ) );|--model|C++: Nonpareil's finishing comb the 1/2\" one, not the 1/4\", 1 -> 2"
 	"source/Bath.cpp|o.alpha = alpha * p;|o.alpha = alpha / p;|--model|C++: a stroke in progress travelling alpha / p, * -> /"
@@ -59,6 +60,7 @@ MUTANTS=(
 	"source/Marbling.cpp|const bool down = value >= 0.5f;|const bool down = value >= 1.5f;|--triggers|C++: a button that can never be pressed, 0 -> 1"
 	"source/Marbling.cpp|static_cast< double >( height ) / static_cast< double >( mapH )|static_cast< double >( height ) * static_cast< double >( mapH )|--resize|C++: the resize's scale height times the old height, / -> *"
 	"source/Marbling.cpp|if( source == TriggerOn::Onsets )|if( source != TriggerOn::Onsets )|--coreaudio|C++: the audio device opened when Trigger On is not Onsets, = -> !"
+	"source/Marbling.cpp|if( moved >= 0.0 && moved < kRepeatSeconds )|if( moved >= 0.0 && moved > kRepeatSeconds )|--repeats|C++: the repeat guard taking every moving frame for a repeat, < -> >"
 	"source/Audio.cpp|std::strcmp( v, \"0\" ) != 0;|std::strcmp( v, \"1\" ) != 0;|--coreaudio|C++: MARBLING_NO_DEVICES=1 read as off, 0 -> 1"
 )
 

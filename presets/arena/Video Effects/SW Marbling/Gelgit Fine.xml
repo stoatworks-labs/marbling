@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Gelgit Fine" uniqueId="MA01" className="SW Marbling">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Marbling" type="DryWetEffect" uniqueTypeId="MA01" uniqueId="9537427473274" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Marbling" type="FFGLEffect" uniqueTypeId="MA01" uniqueId="3152193689597" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Pattern" T="FLOAT" default="4" value="2" storeChoices="0"/>
+        <Param name="Auto Paper" T="BOOL" default="1" value="1"/>
+        <ParamRange name="Drop Size" T="DOUBLE" default="0.6460148096084595" value="0.8413">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Drop Rate" T="DOUBLE" default="0.2857142984867096" value="0.7143">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Tine Spacing" T="DOUBLE" default="0.3802112340927124" value="0.2041">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Depth" T="DOUBLE" default="0.5924099087715149" value="0.4732">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Speed" T="DOUBLE" default="0.40189599990844727" value="0.5372">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="MA01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

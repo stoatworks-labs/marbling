@@ -24,6 +24,7 @@ const std::vector< CheckEntry >& checks()
 		{ "clock", runClock, false },       { "resize", runResize, false },     { "paper", runPaper, false },       { "alpha", runAlpha, false },
 		{ "triggers", runTriggers, false }, { "coreaudio", runCoreaudio, false }, { "glstate", runGlstate, false }, { "robust", runRobust, false },
 		{ "model", runModel, true },        { "names", runNames, true },        { "cues", runCues, true },          { "hostfft", runHostFft, false },
+		{ "construct", runConstruct, true }, { "repeats", runRepeat, false },
 	};
 	return list;
 }
@@ -65,21 +66,24 @@ int runNegative( bool offlineOnly = false, const std::string& only = "" )
 	add( "resample", "the baked map read nearest, not bilinear", kHookNearestMap, 0, 0 );
 	add( "rate", "beats placed at the frame, not inside it", 0, kCpuEventsAtFrame, 0 );
 	add( "clock", "the host's clock read through a float", 0, kCpuFloatClock, 0 );
+	add( "repeats", "no repeat guard, and each draw at the same host time stepping the clock again", 0, kCpuStepPerCall, 0 );
 	add( "resize", "a resize loses the map instead of resampling it", 0, kCpuResizeClears, 0 );
 	add( "paper", "Paper does nothing", 0, kCpuIgnorePaper, 0 );
-	add( "alpha", "the clip sampled straight, not premultiplied", kHookNoPremultiply, 0, 0 );
+	add( "alpha", "the clip's colour not held to its alpha: white under alpha 0 shows", kHookUnclampedClip, 0, 0 );
+	add( "alpha", "v0.1.2's straight alpha: the premultiplied clip premultiplied again, the output divided back", kHookStraightAlpha, 0, 0 );
 	add( "triggers", "beats and onsets placed at the frame, not inside it", 0, kCpuEventsAtFrame, 0 );
 	add( "hostfft", "Resolume's bins filed whole under the band holding each one's centre (earshot 8124191's rule): the lowest band gets none", 0,
 	     kCpuHostCentreOnly, 0 );
 	add( "hostfft", "the host's sample rate never reaches earshot", 0, kCpuIgnoreHostRate, 0 );
 	add( "hostfft", "every band's onset a trigger of its own, none merged", 0, kCpuNoMerge, 0 );
 	add( "coreaudio", "the device menu listed and Audio Input applied whatever Trigger On says", 0, kCpuIgnoreGate, 0 );
-	add( "glstate", "the display pass leaves its program and textures bound", 0, kCpuLeakState, 0 );
+	add( "glstate", "v0.1.2's guard: InitGL and DeInitGL unguarded, the program and textures reset to 0, the read framebuffer, pixel store and blend equation not put back", 0, kCpuLeakState, 0 );
 	add( "robust", "nothing ever baked: ops pile up past what the shader traces", 0, kCpuNoBake, 0 );
 	add( "model", "a drop in progress composed in r, not r^2", 0, 0, 1 );
 	add( "names", "a seventeen-character name added", 0, 0, 2 );
 	add( "names", "the FFT buffer moved back after Comb: the Trigger group split in two", 0, 0, 4 );
 	add( "cues", "every control ramped between keys", 0, 0, 3 );
+	add( "construct", "the constructor opening its log (diag::init) as the fleet's once did", 0, 0, 5 );
 
 	int unfalsifiable = 0, missing = 0;
 	for( const CheckEntry& check : checks() )

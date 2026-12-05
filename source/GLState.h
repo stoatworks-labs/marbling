@@ -19,8 +19,17 @@ namespace marbling
     a sample count of one -- and every one of them has to put the state back.
     Doing that by hand at each `return` is how one of them ends up missing it.
 */
+/// The texture units the passes bind (0 the clip, 1 the palette, 2 the map).
+constexpr int kSavedUnits = 3;
+
 struct SavedGLState
 {
+	/// The guard v0.1.2 had (the harness's negative control): only the fields
+	/// above `program` are put back, so the program and the three units are
+	/// left at 0, the read framebuffer at the host's draw one, and the
+	/// renderbuffer, pixel-store and blend-equation state unguarded.
+	bool legacy = false;
+
 	GLint viewport[ 4 ];
 	GLboolean blend;
 	GLint blendSrcRGB;
@@ -36,6 +45,15 @@ struct SavedGLState
 	GLint arrayBuffer;
 	GLint activeTexture;
 	GLboolean colourMask[ 4 ];
+	//What Resolume can have bound when it calls in, and the passes change:
+	//put back as found, not reset to 0 (a host keeps its own bound).
+	GLint program;
+	GLint textures[ kSavedUnits ];
+	GLint drawFramebuffer;
+	GLint readFramebuffer;
+	GLint renderbuffer;
+	GLint packAlignment, unpackAlignment, packRowLength, unpackRowLength;
+	GLint blendEquationRGB, blendEquationAlpha;
 
 	void Capture()
 	{
@@ -65,6 +83,22 @@ struct SavedGLState
 		//The count pass turns colour writes off; a host that found them off
 		//would draw nothing after us.
 		glGetBooleanv( GL_COLOR_WRITEMASK, colourMask );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
+		for( int unit = 0; unit < kSavedUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &textures[ unit ] );
+		}
+		glActiveTexture( static_cast< GLenum >( activeTexture ) );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer );
+		glGetIntegerv( GL_RENDERBUFFER_BINDING, &renderbuffer );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &packAlignment );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpackAlignment );
+		glGetIntegerv( GL_PACK_ROW_LENGTH, &packRowLength );
+		glGetIntegerv( GL_UNPACK_ROW_LENGTH, &unpackRowLength );
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &blendEquationRGB );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &blendEquationAlpha );
 	}
 
 	void Restore() const
@@ -90,6 +124,23 @@ struct SavedGLState
 		//across plugin calls would otherwise find it gone.
 		glBindVertexArray( static_cast< GLuint >( vertexArray ) );
 		glBindBuffer( GL_ARRAY_BUFFER, static_cast< GLuint >( arrayBuffer ) );
+		if( !legacy )
+		{
+			glUseProgram( static_cast< GLuint >( program ) );
+			for( int unit = 0; unit < kSavedUnits; ++unit )
+			{
+				glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+				glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( textures[ unit ] ) );
+			}
+			glBindFramebuffer( GL_DRAW_FRAMEBUFFER, static_cast< GLuint >( drawFramebuffer ) );
+			glBindFramebuffer( GL_READ_FRAMEBUFFER, static_cast< GLuint >( readFramebuffer ) );
+			glBindRenderbuffer( GL_RENDERBUFFER, static_cast< GLuint >( renderbuffer ) );
+			glPixelStorei( GL_PACK_ALIGNMENT, packAlignment );
+			glPixelStorei( GL_UNPACK_ALIGNMENT, unpackAlignment );
+			glPixelStorei( GL_PACK_ROW_LENGTH, packRowLength );
+			glPixelStorei( GL_UNPACK_ROW_LENGTH, unpackRowLength );
+			glBlendEquationSeparate( static_cast< GLenum >( blendEquationRGB ), static_cast< GLenum >( blendEquationAlpha ) );
+		}
 		glActiveTexture( static_cast< GLenum >( activeTexture ) );
 		glColorMask( colourMask[ 0 ], colourMask[ 1 ], colourMask[ 2 ], colourMask[ 3 ] );
 	}
@@ -100,12 +151,19 @@ struct ScopedGLState
 {
 	SavedGLState saved;
 
-	ScopedGLState()
+	explicit ScopedGLState( bool legacy = false )
 	{
+		saved.legacy = legacy;
 		saved.Capture();
 		glDisable( GL_DEPTH_TEST );
 		glDisable( GL_CULL_FACE );
 		glDisable( GL_SCISSOR_TEST );
+		if( !legacy )
+		{
+			//The passes draw opaque and single-sourced: whatever equation the
+			//host left is put back on the way out.
+			glBlendEquation( GL_FUNC_ADD );
+		}
 	}
 	~ScopedGLState()
 	{

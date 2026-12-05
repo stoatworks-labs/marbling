@@ -7,6 +7,9 @@
 
 #if defined( _WIN32 )
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
+	#include <sys/types.h>
 #endif
 
 namespace marbling::diag
@@ -67,8 +70,12 @@ void createDirectories( const std::string& path )
 	}
 	CreateDirectoryA( path.c_str(), nullptr );
 #else
-	std::string command = "mkdir -p '" + path + "'";
-	(void)std::system( command.c_str() );
+	//mkdir(2), one component at a time. Never a shell: `mkdir -p` through
+	//std::system took 3-8 ms, and a quote in $HOME broke its quoting (the
+	//fleet's diag::init trap). An existing component is EEXIST, ignored.
+	for( size_t at = 1; at <= path.size(); ++at )
+		if( at == path.size() || path[ at ] == '/' )
+			(void)mkdir( path.substr( 0, at ).c_str(), 0755 );
 #endif
 }
 

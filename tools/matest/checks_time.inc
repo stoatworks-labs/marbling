@@ -136,6 +136,81 @@ int runClock( const Perturb& perturb )
 }
 
 //===========================================================================
+// --repeats: every frame drawn three times at the same host time (Resolume's
+// preview, output and thumbnails) makes the same triggers and the same
+// picture, bit for bit, as once: under the host's beat with a press, under
+// Onsets from a device (its samples still arriving during the repeats), and
+// under Onsets from Resolume's FFT.
+//===========================================================================
+int runRepeat( const Perturb& perturb )
+{
+	std::printf( "\n=== repeats: each frame drawn once against three times at the same host time (a device's audio still arriving between the "
+	             "draws): the same triggers at the same microseconds and the same picture, bit for bit, 3 s in\n" );
+	const Raster raster = kRasters.back();
+	enum class Scene
+	{
+		Beat,
+		Device,
+		HostFft
+	};
+	const std::pair< Scene, const char* > scenes[] = { { Scene::Beat, "the host's beat at 100 BPM and a press at 1 s" },
+		                                               { Scene::Device, "Onsets from a device: the harness's kicks and hats" },
+		                                               { Scene::HostFft, "Onsets from Resolume's FFT: a kick every half second in its bins" } };
+	for( const auto& scene : scenes )
+	{
+		std::vector< Floats > outs;
+		std::vector< std::vector< TriggerRecord > > logs;
+		for( int repeat : { 1, 3 } )
+		{
+			const Floats uv = uvCard( raster.w, raster.h );
+			Rig rig;
+			if( !startRig( rig, raster.w, raster.h, perturb, &uv ) )
+				return 1;
+			rateSettings( rig );
+			rig.repeat = repeat;
+			switch( scene.first )
+			{
+			case Scene::Beat:
+				rig.beatBpm     = 100.0;
+				rig.beforeFrame = [ &rig ]( int f ) { rig.Set( PT_TRIGGER, f == 60 ? 1.0f : 0.0f ); };
+				break;
+			case Scene::Device:
+				rig.Set( PT_TRIGGER_ON, static_cast< float >( TriggerOn::Onsets ) );
+				rig.audio = musicAt;
+				break;
+			case Scene::HostFft:
+				rig.Set( PT_TRIGGER_ON, static_cast< float >( TriggerOn::Onsets ) );
+				rig.beforeFrame = [ &rig ]( int f ) {
+					const double beat = std::fmod( rig.Seconds( f ), 0.5 );
+					for( unsigned int j = 0; j < 64; ++j )
+						rig.plugin.SetParamElementValue( PT_AUDIO, j, j < 4 ? static_cast< float >( 0.02 + 0.8 * std::exp( -beat / 0.05 ) ) : 0.01f );
+				};
+				break;
+			}
+			if( !rig.Render( 181 ) )
+				return 1;
+			outs.push_back( rig.Output() );
+			logs.push_back( rig.plugin.TriggerLog() );
+		}
+		size_t differ = 0;
+		for( size_t k = 0; k < outs[ 0 ].size(); ++k )
+			differ += outs[ 0 ][ k ] != outs[ 1 ][ k ];
+		bool sameLog    = logs[ 0 ].size() == logs[ 1 ].size() && !logs[ 0 ].empty();
+		int64_t worstUs = 0;
+		for( size_t k = 0; k < std::min( logs[ 0 ].size(), logs[ 1 ].size() ); ++k )
+		{
+			worstUs = std::max< int64_t >( worstUs, std::llabs( logs[ 0 ][ k ].us - logs[ 1 ][ k ].us ) );
+			sameLog = sameLog && logs[ 0 ][ k ].us == logs[ 1 ][ k ].us && logs[ 0 ][ k ].opsAdded == logs[ 1 ][ k ].opsAdded;
+		}
+		Check( differ == 0 && sameLog,
+		       fmt( "%s, %dx%d: %zu triggers once, %zu drawn three times, %s (worst %lld us apart); %zu of %zu floats differ", scene.second, raster.w,
+		            raster.h, logs[ 0 ].size(), logs[ 1 ].size(), sameLog ? "at the same microseconds" : "NOT the same", static_cast< long long >( worstUs ),
+		            differ, outs[ 0 ].size() ) );
+	}
+	return Verdict();
+}
+
+//===========================================================================
 // --resize: the host's raster changes under a finished marbling; the map is
 // resampled by plane coordinates, predicted per pixel from the old picture.
 //===========================================================================
@@ -351,10 +426,15 @@ Floats alphaCard( int w, int h, bool whiteUnder )
 		{
 			float* p     = &c[ ( static_cast< size_t >( j ) * w + i ) * 4 ];
 			const double u = ( i + 0.5 ) / w, v = ( j + 0.5 ) / h;
-			//A transparent band down the middle, a half-transparent disc.
+			//A transparent band down the middle, a half-transparent disc,
+			//premultiplied as Resolume hands an effect its clip. White under
+			//the band is not premultiplied colour: a clip that is not quite
+			//(the plugin holds colour to alpha, so it must not show).
 			const bool clear = u > 0.35 && u < 0.6;
 			const bool half  = std::hypot( u - 0.2, v - 0.7 ) < 0.12;
 			p[ 3 ]           = clear ? 0.0f : half ? 0.5f : 1.0f;
+			for( int c = 0; c < 3; ++c )
+				p[ c ] *= p[ 3 ];
 			if( clear )
 				p[ 0 ] = p[ 1 ] = p[ 2 ] = whiteUnder ? 1.0f : 0.0f;
 		}
@@ -364,7 +444,9 @@ Floats alphaCard( int w, int h, bool whiteUnder )
 int runAlpha( const Perturb& perturb )
 {
 	std::printf( "\n=== alpha: output alpha is ink density (SPEC-marbling.md): Mix 0 hands the clip through bit for bit; white or black under alpha 0 "
-	             "makes no difference at any Mix; an opaque clip stays opaque; a clear drop is transparent\n" );
+	             "makes no difference at any Mix; an opaque clip stays opaque; a clear drop is transparent; premultiplied in, premultiplied out "
+	             "(Resolume's effect contract): no output colour above its alpha, and a half-transparent clip at Mix 1 with nothing on the water "
+	             "comes back as it went in\n" );
 	for( const Raster& raster : kRasters )
 	{
 		const int w = raster.w, h = raster.h;
@@ -401,11 +483,21 @@ int runAlpha( const Perturb& perturb )
 						return 1;
 				outs.push_back( rig.Output() );
 			}
+			//Within 1e-6, not bit for bit: Apple's software renderer is not
+			//deterministic from run to run at Mix 0.5 (the same card twice
+			//differs by an ulp in a few hundred floats, v0.1.2 too). A leak of
+			//what is under alpha 0 is the white itself, orders above that.
 			size_t differ = 0;
+			double worst  = 0.0;
 			for( size_t k = 0; k < outs[ 0 ].size(); ++k )
-				differ += outs[ 0 ][ k ] != outs[ 1 ][ k ];
-			Check( differ == 0, fmt( "%dx%d, Mix %.1f, ten triggers of drops and strokes: white under alpha 0 against black, %zu floats differ", w, h,
-			                         mix, differ ) );
+			{
+				const double d = std::fabs( static_cast< double >( outs[ 0 ][ k ] ) - static_cast< double >( outs[ 1 ][ k ] ) );
+				worst          = std::max( worst, d );
+				differ += d > 1e-6;
+			}
+			Check( differ == 0, fmt( "%dx%d, Mix %.1f, ten triggers of drops and strokes: white under alpha 0 against black, %zu floats differ by "
+			                         "more than 1e-6 (worst %.2g)",
+			                         w, h, mix, differ, worst ) );
 		}
 		//(c) Opaque stays opaque. (d) A clear drop is transparent.
 		{
@@ -458,6 +550,62 @@ int runAlpha( const Perturb& perturb )
 			       fmt( "%dx%d, Suminagashi, an ink drop then a clear one at the centre: %d of %d pixels inside the clear drop not transparent, %d of "
 			            "%d in the ink's ring (r .. r sqrt 2) not opaque",
 			            w, h, clearWrong, clearN, inkWrong, inkN ) );
+		}
+		//(e) Premultiplied in, premultiplied out. Resolume hands an effect
+		//premultiplied colour and reads its output as premultiplied, so no
+		//output texel may hold more colour than alpha: ink combed half over
+		//the transparent band, the bilinear edge of the opaque card against
+		//it, and Mix 0.5 over it all make texels of partial alpha, and each
+		//must be premultiplied. v0.1.2 premultiplied the clip again and
+		//divided the output back to straight colour, so every such texel
+		//came out brighter than its alpha (an over-bright fringe in Arena).
+		for( float mix : { 1.0f, 0.5f } )
+		{
+			const Floats card = alphaCard( w, h, false );
+			Rig rig;
+			if( !startRig( rig, w, h, perturb, &card ) )
+				return 1;
+			rig.Set( PT_MIX, mix );
+			rig.Set( PT_DROP_SIZE, ParamFromDropRadius( 0.15 ) );
+			for( int k = 0; k < 10; ++k )
+				if( !rig.Press( PT_TRIGGER ) || !rig.Render( 40 ) )
+					return 1;
+			const Floats o = rig.Output();
+			size_t over = 0, partial = 0;
+			double worst = 0.0;
+			for( size_t k = 0; k < o.size(); k += 4 )
+			{
+				const float a = o[ k + 3 ];
+				partial += a > 0.0f && a < 1.0f;
+				for( int c = 0; c < 3; ++c )
+				{
+					const double excess = static_cast< double >( o[ k + c ] ) - static_cast< double >( a );
+					worst               = std::max( worst, excess );
+					over += excess > 1e-6;
+				}
+			}
+			Check( over == 0 && partial > 0,
+			       fmt( "%dx%d, Mix %.1f, ten triggers over a premultiplied clip with a transparent band and a half-alpha disc: %zu channels above "
+			            "their alpha (worst by %.3g) among %zu texels of partial alpha",
+			            w, h, mix, over, worst, partial ) );
+		}
+		{
+			//Nothing on the water, Mix 1: the half-alpha disc and the opaque
+			//card back exactly (the trace of no ops is the identity, read at
+			//texel centres).
+			const Floats card = alphaCard( w, h, false );
+			Rig rig;
+			if( !startRig( rig, w, h, perturb, &card ) )
+				return 1;
+			rig.Set( PT_MIX, 1.0f );
+			rig.Set( PT_TRIGGER_ON, static_cast< float >( TriggerOn::Manual ) );
+			if( !rig.Render( 3 ) )
+				return 1;
+			const Floats o = rig.Output();
+			double worst   = 0.0;
+			for( size_t k = 0; k < o.size(); ++k )
+				worst = std::max( worst, std::fabs( static_cast< double >( o[ k ] ) - static_cast< double >( card[ k ] ) ) );
+			Check( worst <= 1e-6, fmt( "%dx%d, Mix 1, no triggers: the premultiplied clip back within %.2g (allowed 1e-6)", w, h, worst ) );
 		}
 	}
 	return Verdict();
