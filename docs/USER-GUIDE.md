@@ -36,7 +36,7 @@ just finished.*
 > twenty-nine one-character sabotages of its code are all caught. Earlier versions registered
 > and drew in **Resolume Arena 7.29.0 on a Mac** and **7.27.1 on Windows**; v0.1.3 has been loaded
 > in Arena 7.29 on the Mac, where its presets were listed and recalled, and no more (v0.1.3 on
-> Windows: WINDOWS_PENDING). On the Mac its Trigger and
+> Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (2 skipped)). On the Mac its Trigger and
 > Paper buttons, the Beat trigger and every control did what the harness says they do. But
 > that was over a test card, not a show; **Onsets on Resolume's own FFT (the default trigger)
 > fired there with a demo drum loop playing** (see [Audio Input](#audio-input)). The depths and drop sizes are choices, not
@@ -339,7 +339,7 @@ nothing has been timed inside Resolume.
   Mac and Arena 7.27.1 on Windows, the Windows one on Mesa's software renderer, not a graphics
   card's driver. Nobody has run a show through it yet. v0.1.3 has only been loaded in Arena on
   the Mac, where its presets were listed and recalled; nobody has watched a preset marble a clip
-  there. v0.1.3 on Windows: WINDOWS_PENDING.
+  there. v0.1.3 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (2 skipped).
 - **Onsets on Resolume's FFT have been tried on two demo loops.** In Arena on a Mac, Resolume's
   demo `Beat 001.wav` and `Bass 001.wav` on the layer below fired them, and from v0.1.1 the kick
   band fires there too (about five times a second on `Beat 001.wav`), with about as many

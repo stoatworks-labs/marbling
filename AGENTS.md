@@ -14,7 +14,7 @@ id changed. `OXBOW=… tools/verify.sh` passes on this Mac, including the oxbow 
 renderer, 27 of 27 negative controls, 29 of 29 mutants, 11 of 11 controls alive. Loaded in
 Resolume Arena 7.29 on macOS through its REST API: every preset listed and recalled exactly.
 Nothing else was checked in Arena for this release (no trigger fell there, so no preset's look
-has been seen; never watched moving). v0.1.3 on Windows: WINDOWS_PENDING.
+has been seen; never watched moving). v0.1.3 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (2 skipped).
 
 **v0.1.2, 2026-12-03: each group's controls together in Arena.** Arena starts a new section each
 time the group changes from one control to the next; v0.1.1 showed Marbling three times and

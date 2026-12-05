@@ -212,7 +212,7 @@ held).
 **v0.1.3 on a Mac** (Arena 7.29, 5 December 2026), through Arena's REST API only: it loaded,
 and every one of the six presets in Resolume's menu was listed and recalled exactly. No more
 than that was checked in Arena for this release; nothing triggered there, so no preset's look
-has been seen in Arena. v0.1.3 on Windows: WINDOWS_PENDING. The readings below are earlier
+has been seen in Arena. v0.1.3 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 6 presets exactly; the gate passed 9 checks and failed none (2 skipped). The readings below are earlier
 versions'.
 
 **On a Mac** (Arena 7.29.0, Apple M4 Max, 18 November 2026), over Arena's REST API and the
